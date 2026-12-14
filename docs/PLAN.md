@@ -25,7 +25,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 | # | Build | Done-check |
 |---|---|---|
 | 1 (done) | Robot FR-1, friction patches, warehouse viewer | Physics tests pass; robot visibly leaves the dry path on a wet floor |
-| 2 | 64 worlds x 40 robots, collisions, randomised robots | Benchmark prints robot-steps/s (target 1M); results identical for any thread count |
+| 2 | 64 worlds x 40 robots, collisions, randomised robots (`FLEET.md`) | Benchmark prints robot-steps/s (target 1M); results identical for any thread count |
 | 3 | Tuned PID baseline, comparison tool, PPO for one robot | PPO follows paths on a uniform floor |
 | 4 | Fleet training on varied floors and robots | Beats A on unseen floors |
 | 5 | Shared grip map | Less slip on a robot's first visit to a patch (E vs D) |
