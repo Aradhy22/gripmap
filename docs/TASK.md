@@ -24,28 +24,58 @@ Every driver below gets the same robots, halls, floors and routes, and the same 
 
 Phase 3 builds the task, A, F0 and training for B, C and F. Memory is phase 4, the map phase 5.
 
+## How the task was chosen (2026-12-15)
+
+Before any training, rules without floor knowledge (A) were compared with the same rules given the
+true grip (F0). Both were tuned with the same budget for each version, then measured on 20 000
+trips in fresh halls. The limit is 1% of trips with an incident.
+
+| Version | A | F0 | Gain |
+|---|---|---|---|
+| First try: nearly everything wet, limit 5% | 1.11 m/s | 1.16 m/s | 4% |
+| 1. Dry halls with some mopped stretches: follow the route, stop at the goal | 1.14 m/s | 1.23 m/s | 8% |
+| 2. Also a protective stop at a random place | about 0.94 | about 1.05 | about 12%, not tuned |
+| **3. Also a protective stop on the slippery stretch (chosen)** | **0.82 m/s** | **1.06 m/s** | **28%** |
+
+(Version 1: validation speeds at 1%. Version 3: 0.821 m/s at 1.06% and 1.055 m/s at 0.96%.)
+
+**What this means, and must be said with every result:** for following known routes and stopping at
+known goals, floor knowledge is worth little, because a blind robot can slow down just there.
+It is worth much when the robot must be able to stop for a person anywhere, because a blind
+robot then has to drive everywhere as if the floor were slippery. The task was chosen for that
+case. It is frozen from here on: no change after the first trained policy has been scored.
+
 ## Episode (`crates/task`)
 
-One trip: follow a planned route of at least 9 m with tight turns through a random hall and
+One trip: follow a planned route of at least 9 m with sharp turns through a random hall and
 stop at its end. Then the robot gets a new route from where it stands. About 10 robots share
 a hall and its floor, with `robot_contacts: false`.
 
-**Floor.** The varied floors of phase 2, plus mopping: every so often a stretch of aisle 1.6 to
-3.6 m long becomes wet over the whole aisle width. Wet tile and wet polished concrete are the
-dangerous ones, so stretches are often on those. Density is chosen once so that about half of
-all trips cross a slick stretch, then fixed. They dry with the world's drying time. The same
-generator serves all drivers; phase 5 needs stretches to last for several trips.
+**Floor.** Mixed surfaces as in phase 2, dry, without puddles or random spills. Every so often a
+stretch of aisle 1.6 to 3.6 m long is mopped over the whole aisle width, half of them at turns
+of likely routes, more often on tile and polished concrete; on average 3 stretches are wet at
+any time. They dry with the world's drying time and last for many trips. 20% of goals lie on a
+wet stretch. About half of all trips cross a slippery place.
 
-**Incident.** Any of: more than 0.30 m from the route; stopping more than 0.20 m beyond the goal
-(or more than 0.30 m from it); touching a solid; not finished within 4 times the time at 1 m/s.
-After an incident the trip ends and the robot is put on a new route at rest.
+**Protective stop.** A person steps in front of the robot: the safety system cuts in, as on a real
+robot, and commands standstill whatever the driver wants. The robot must come to rest within
+**0.70 m**. After one second the way is free again. Brakes are tested where it matters: once at a
+random point of every slippery stretch on the route (soft-rubber grip below 0.3), and in
+half of all trips also once at a random point of the whole route. Drivers do not know when or where.
+Several independent tests per trip leave nothing to gain from having passed one.
 
-**Score.** Mean trip speed (route length over time, all trips, standing starts and final stops
-included) at the setting where 5% of trips have an incident.
+**Incident.** Any of: not at rest within 0.70 m in a protective stop; more than 0.30 m from the
+route; stopping more than 0.20 m beyond the goal (or more than 0.30 m from it); touching a
+solid; not finished within 4 times the time at 1 m/s. After an incident the trip ends and the
+robot is put on a new route at rest.
+
+**Score.** Mean trip speed (route length over time, all trips, starts, protective stops and final
+stops included) at the setting where **1%** of trips have an incident.
 Each driver has one knob for caution. Its curve (speed against incidents) is measured on
-validation worlds; the setting for 5% is chosen there; the reported score is measured with
+validation worlds; the setting for 1% is chosen there; the reported score is measured with
 that setting on test worlds. Both numbers of the test are reported (speed and incidents), with
-95% intervals by bootstrap over worlds, from at least 4000 trips.
+95% intervals by bootstrap over worlds, from at least 20 000 trips. If the test incidents of two
+drivers differ noticeably, speeds are also compared at equal test incidents.
 
 Worlds: training seeds from `Split::Train`; validation and test are disjoint index ranges of
 `Split::Test`; `Split::Harder` as an extra report.
@@ -62,6 +92,7 @@ correction of up to +-0.6 rad/s to the turn rate of a pure-pursuit law that all 
   the curvature there; distance to the goal; distance and heading error to the route;
 - motion: forward, sideways and turn rate from lidar odometry and gyro, with noise (2 cm/s,
   2 cm/s, as in `sensors.rs`); wheel speeds; motor currents; previous action;
+- whether a protective stop is active;
 - caution knob (see below);
 - grip ahead at the 12 points, and a flag whether it is known. Zero for A to D.
 Payload, tyre type, wear, delay and floor are not observed.
@@ -92,7 +123,7 @@ actions to 1e-5, so that the viewer, the tests and later an ESP32 can use them.
 ## Done-check
 
 1. `cargo run --release -p fleet-task --example score` prints the table for A and F0 on test
-   worlds, and F0 beats A clearly (else the task is too easy again: stop and rethink).
+   worlds, and F0 beats A clearly (at least 15%).
 2. PPO solves two small known problems, then follows routes on a dry floor as well as A.
 3. Policies C and F are trained on the task with 3 seeds each and scored next to A and F0.
 4. Same seed gives the same environment run, and the same score, for any number of threads.
