@@ -1,0 +1,7 @@
+[package]
+name = "fleet-sim"
+edition.workspace = true
+version.workspace = true
+description = "Skid-steer robot dynamics on floors with spatially varying friction"
+
+[dependencies]

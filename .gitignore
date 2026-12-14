@@ -1,0 +1,9 @@
+/target
+
+# Downloaded by scripts/fetch_assets.py
+/assets/textures/
+/assets/models/
+/assets/hdri/
+
+# Editor settings
+/.vscode/

@@ -1,0 +1,11 @@
+[package]
+name = "fleet-viewer"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fleet-sim = { path = "../sim" }
+bevy = { version = "0.20.1", default-features = false, features = [
+  "3d", "ui", "x11", "wayland", "png", "jpeg", "hdr", "default_font",
+  "tonemapping_luts", "smaa_luts", "ktx2", "zstd_rust", "area_light_luts",
+] }

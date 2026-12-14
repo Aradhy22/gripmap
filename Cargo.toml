@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/sim", "crates/viewer"]
+default-members = ["crates/sim", "crates/viewer"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+# Optimise dependencies (Bevy) and the physics even in dev builds.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
