@@ -146,7 +146,7 @@ fn spawn_floor(
     mut materials: ResMut<Assets<FloorMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let (nx, ny) = sim.floor.resolution();
+    let (nx, ny) = sim.floor().resolution();
     let surf =
         images.add(data_texture(nx as u32, ny as u32, TextureFormat::Rgba8Unorm, &[255, 0, 0, 0]));
     let wet = images.add(data_texture(nx as u32, ny as u32, TextureFormat::R8Unorm, &[0]));
@@ -214,15 +214,15 @@ fn paint_floor(
     let changed = sim.floor_changed;
     sim.floor_changed = false;
     floor.painted_at = sim.time;
-    let (nx, ny) = sim.floor.resolution();
+    let (nx, ny) = sim.floor().resolution();
     if changed && let Some(mut image) = images.get_mut(&floor.surf) {
         let Some(pixels) = image.data.as_mut() else { return };
         for iy in 0..ny {
             for ix in 0..nx {
-                let (x, y) = sim.floor.cell_centre(ix, iy);
+                let (x, y) = sim.floor().cell_centre(ix, iy);
                 let at = 4 * ((ny - 1 - iy) * nx + ix);
                 let mut w = [0u8; 4];
-                w[match sim.floor.surface(x, y) {
+                w[match sim.floor().surface(x, y) {
                     Surface::Concrete => 0,
                     Surface::Polished => 1,
                     Surface::Tile => 2,
@@ -236,9 +236,9 @@ fn paint_floor(
         let Some(pixels) = image.data.as_mut() else { return };
         for iy in 0..ny {
             for ix in 0..nx {
-                let (x, y) = sim.floor.cell_centre(ix, iy);
+                let (x, y) = sim.floor().cell_centre(ix, iy);
                 pixels[(ny - 1 - iy) * nx + ix] =
-                    (255.0 * sim.floor.wetness(x, y, sim.time)).clamp(0.0, 255.0) as u8;
+                    (255.0 * sim.floor().wetness(x, y, sim.floor_time())).clamp(0.0, 255.0) as u8;
             }
         }
     }
@@ -396,8 +396,6 @@ fn bake_markings(layout: &Layout) -> Image {
     c.rect(p.x0, p.y0 - 0.04, p.x1, p.y0 + 0.04, yellow);
     // Safety line along the rack fronts.
     for row in &layout.racks {
-        let y = if row.front > 0.0 { row.rect.y1 + 0.5 } else { row.rect.y0 - 0.5 };
-        let _ = y;
         c.rect(row.rect.x0, row.rect.y0 - 0.55, row.rect.x1, row.rect.y0 - 0.5, white);
         c.rect(row.rect.x0, row.rect.y1 + 0.5, row.rect.x1, row.rect.y1 + 0.55, white);
     }
@@ -454,7 +452,7 @@ fn spawn_mirror(
         Exposure { ev100: EV100 },
         Tonemapping::None,
         DebandDither::Disabled,
-        RenderLayers::layer(0),
+        RenderLayers::from_layers(&[0, crate::environment::ROOF_LAYER]),
         GeneratedEnvironmentMapLight {
             environment_map: sky.0.clone(),
             intensity: crate::look::SKY_INTENSITY,

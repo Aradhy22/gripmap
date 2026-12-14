@@ -190,18 +190,20 @@ pub fn row(gap: f32) -> Node {
 /// A key cap followed by its meaning, for the hint row and the key list.
 pub fn key_hint(p: &mut ChildSpawnerCommands, fonts: &Fonts, key: &str, what: &str) {
     p.spawn(row(6.0)).with_children(|r| {
-        r.spawn((
-            Node {
-                padding: UiRect::axes(px(6), px(1)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(4)),
-                ..default()
-            },
-            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.32)),
-        ))
-        .with_children(|k| {
-            label(k, fonts, key, 12.0, Face::MonoBold, TEXT);
-        });
+        if !key.is_empty() {
+            r.spawn((
+                Node {
+                    padding: UiRect::axes(px(6), px(1)),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(4)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.32)),
+            ))
+            .with_children(|k| {
+                label(k, fonts, key, 12.0, Face::MonoBold, TEXT);
+            });
+        }
         label(r, fonts, what, 12.0, Face::Sans, DIM);
     });
 }

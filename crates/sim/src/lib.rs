@@ -5,18 +5,27 @@
 
 pub mod battery;
 pub mod body;
+pub mod contact;
 pub mod drive;
 pub mod floor;
+pub mod hall;
 pub mod motor;
 pub mod rng;
 pub mod robot;
 pub mod sensors;
+pub mod traffic;
 pub mod tyre;
+pub mod variety;
+pub mod world;
 
 pub use drive::{Command, WheelSpeedController};
 pub use floor::{Contact, Floor, Surface};
+pub use hall::{Hall, Rect};
 pub use robot::{Robot, RobotParams};
+pub use traffic::{Blocker, FleetStats, Planner, Traffic, plan};
 pub use tyre::{TyreParams, TyreType};
+pub use variety::Split;
+pub use world::{World, WorldConfig, Worlds};
 
 /// Largest physics step, seconds. `tests/physics.rs` checks that halving or
 /// dividing it by ten changes the trajectory very little.

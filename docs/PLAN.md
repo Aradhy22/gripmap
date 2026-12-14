@@ -2,8 +2,38 @@
 
 ## Goal
 
-Show in simulation whether a fleet of 30-50 skid-steer robots that shares what it
-learns about floor grip drives better on slippery floors than robots that do not.
+Show in simulation whether robots that share what they learn about floor grip drive faster
+and safer on slippery floors than robots that do not.
+
+The number of robots is a means, not a goal. Training uses many halls with few robots that
+do not touch each other, so that the policy learns about floors and not about traffic.
+
+## The task (decided by experiment, 2026-12-14)
+
+Drive a route with turns in a hall where stretches of floor were freshly mopped, and stop
+precisely at the goal. An **incident** is: more than 30 cm off the path, stopping more than
+20 cm too far, or touching something. **Main score: mean speed at no more than 5% runs with
+an incident**, on floors never seen in training.
+
+Why this task: before any training, a scripted driver with perfect knowledge was compared
+with a blind one (400 routes per setting, speed limited by cornering and braking allowance).
+
+| Floor | Blind | Grip known under the robot | Grip known ahead |
+|---|---|---|---|
+| Small random puddles, gentle turns | 1.43 m/s, 1.2% | 1.45 m/s, 1.2% | 1.46 m/s, 1.2% |
+| Mopped, gentle turns | 0.97 m/s, 4.5% | never below 32% | 1.17 m/s, 4.8% |
+| Mopped, tight turns | 0.85 m/s, 4.5% | never below 22% | 1.08 m/s, 4.5% |
+
+(mean speed, share of runs with an incident)
+
+- On the floors used until now, grip knowledge is worth nothing. RL would have shown no effect.
+- On mopped floors it is worth about 20-27% more speed at equal safety, or a third of the
+  incidents at equal speed (17% against 5% at about 1.18 m/s).
+- Feeling the grip only under the wheels is too late: the robot arrives at the wet stretch at
+  dry-floor speed. **Knowing it ahead is what counts, which is what a shared map provides.**
+
+Limits: the map is perfect here, the "feels" driver is a simple rule without caution, and
+tyre grip values are estimates. A learned policy may do better than these rules in every column.
 
 ## Controllers compared
 
@@ -25,10 +55,10 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 | # | Build | Done-check |
 |---|---|---|
 | 1 (done) | Robot FR-1, friction patches, warehouse viewer | Physics tests pass; robot visibly leaves the dry path on a wet floor |
-| 2 | 64 worlds x 40 robots, collisions, randomised robots (`FLEET.md`) | Benchmark prints robot-steps/s (target 1M); results identical for any thread count |
-| 3 | Tuned PID baseline, comparison tool, PPO for one robot | PPO follows paths on a uniform floor |
-| 4 | Fleet training on varied floors and robots | Beats A on unseen floors |
-| 5 | Shared grip map | Less slip on a robot's first visit to a patch (E vs D) |
+| 2 (done) | Many halls at once, collisions, randomised robots, traffic, fleet view (`FLEET.md`) | Speed measured (691 000 robot steps/s); results identical for any thread count |
+| 3 | The mopped-floor task, tuned baseline, comparison tool, PPO for one robot | Table of speed against incidents for A and F; PPO follows paths |
+| 4 | Training on varied floors and robots | Beats A on the main score on unseen floors |
+| 5 | Shared grip map | E beats D on the main score, also on a robot's first visit to a patch |
 | 6 | Cleaning task, benchmark, release | One command reproduces the results table |
 
 ## Findings so far

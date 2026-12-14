@@ -23,6 +23,9 @@ pub const LAMP_LUMENS: f32 = 14000.0;
 pub const LAMP_EMISSIVE: f32 = 9000.0;
 pub const LAMP_Y: f32 = 4.9;
 
+/// Render layer of the roof, trusses and lamps.
+pub const ROOF_LAYER: usize = 3;
+
 /// Marks the roof, trusses, pipes and lamps, which the plan camera hides.
 #[derive(Component)]
 pub struct Roof;
@@ -427,11 +430,11 @@ fn build_hall(
             col(0.55, 0.57, 0.6),
         );
     };
-    office_wall(&mut p, (-8.0, 6.7), (0.07, 1.3));
-    office_wall(&mut p, (-8.0, 4.0), (0.07, 0.5));
+    office_wall(&mut p, (-8.0, 6.85), (0.07, 1.15));
+    office_wall(&mut p, (-8.0, 3.9), (0.07, 0.4));
     office_wall(&mut p, (-10.0, 3.5), (2.0, 0.07));
     // Glass mullions.
-    for (x, y) in [(-8.0, 5.4), (-8.0, 4.5), (-8.0, 6.0), (-8.0, 7.0), (-9.3, 3.5), (-10.7, 3.5)] {
+    for (x, y) in [(-8.0, 5.7), (-8.0, 4.3), (-8.0, 6.5), (-8.0, 7.3), (-9.3, 3.5), (-10.7, 3.5)] {
         sbox(&mut p.steel, (x, y, 1.75), 0.0, (0.045, 0.045, 0.7), 0.0, 1.0, col(0.55, 0.57, 0.6));
     }
 
@@ -456,7 +459,9 @@ fn build_hall(
                 Transform::default(),
             ));
             if roof {
-                e.insert(Roof);
+                // Own layer: the plan and overview cameras leave it out, the reflection
+                // camera always sees it, so that wet floor still mirrors the lamps.
+                e.insert((Roof, RenderLayers::layer(ROOF_LAYER)));
             }
             if no_shadow {
                 e.insert(NotShadowCaster);

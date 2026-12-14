@@ -2,7 +2,7 @@
 //!
 //! Everything is in sim axes (x forward, y left, metres, hall centred on the origin).
 //! `environment.rs` turns this into geometry; `sim.rs` uses the solid rectangles
-//! for the collision reset; `floor.rs` bakes the markings.
+//! for the simulated hall (`Layout::sim_hall`); `floor.rs` bakes the markings.
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -11,9 +11,8 @@ use fleet_sim::{Floor, Surface, rng::Rng};
 /// Hall size and height, m.
 pub const HALL: (f32, f32) = (24.0, 16.0);
 pub const HEIGHT: f32 = 6.0;
-/// Robot start pose and the half extents of its footprint (covers, bumper and wheels), m.
+/// Start pose of the single-robot demo (sim x, y, yaw).
 pub const START: (f32, f32, f32) = (-7.0, -1.6, 0.0);
-pub const FOOTPRINT: (f32, f32) = (0.38, 0.30);
 
 /// Rack geometry, m.
 pub const BAY: f32 = 2.7;
@@ -21,47 +20,7 @@ pub const RACK_HEIGHT: f32 = 4.5;
 /// Height of the top of each beam level above the floor.
 pub const BEAM_LEVELS: [f32; 2] = [1.5, 3.0];
 
-#[derive(Clone, Copy, Debug)]
-pub struct Rect {
-    pub x0: f32,
-    pub y0: f32,
-    pub x1: f32,
-    pub y1: f32,
-}
-
-impl Rect {
-    pub const fn new(x0: f32, y0: f32, x1: f32, y1: f32) -> Self {
-        Self { x0, y0, x1, y1 }
-    }
-
-    pub fn centre(&self) -> (f32, f32) {
-        ((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
-    }
-
-    pub fn size(&self) -> (f32, f32) {
-        (self.x1 - self.x0, self.y1 - self.y0)
-    }
-
-    /// Whether an oriented box (centre, half extents, yaw) overlaps this rectangle.
-    pub fn hits_box(&self, x: f32, y: f32, half: (f32, f32), yaw: f32) -> bool {
-        let (s, c) = yaw.sin_cos();
-        let (cx, cy) = self.centre();
-        let (hx, hy) = (self.size().0 / 2.0, self.size().1 / 2.0);
-        let (dx, dy) = (cx - x, cy - y);
-        // Axis aligned axes: extent of the box along x and y.
-        let ex = half.0 * c.abs() + half.1 * s.abs();
-        let ey = half.0 * s.abs() + half.1 * c.abs();
-        if dx.abs() > hx + ex || dy.abs() > hy + ey {
-            return false;
-        }
-        // Box axes: extent of the rectangle along them.
-        let (ax, ay) = (c, s);
-        let (bx, by) = (-s, c);
-        let ra = hx * ax.abs() + hy * ay.abs();
-        let rb = hx * bx.abs() + hy * by.abs();
-        (dx * ax + dy * ay).abs() <= half.0 + ra && (dx * bx + dy * by).abs() <= half.1 + rb
-    }
-}
+pub use fleet_sim::hall::Rect;
 
 /// Something the robot must not drive into.
 #[derive(Clone, Debug)]
@@ -178,16 +137,16 @@ impl Layout {
         props.push(prop(PropKind::DrumPallet, 8.6, -2.7, 0.1, 4));
         props.push(prop(PropKind::BoxPallet, -10.0, 2.8, 0.03, 5));
         props.push(prop(PropKind::BoxPallet, 5.8, 2.8, -0.06, 6));
-        props.push(prop(PropKind::BoxPallet, 3.0, -5.6, 0.0, 7));
+        props.push(prop(PropKind::BoxPallet, -3.8, -2.8, 0.0, 7));
         props.push(prop(PropKind::CratePallet, 9.5, -7.0, 0.08, 8));
-        props.push(prop(PropKind::BoxPallet, 10.2, -5.7, -0.1, 9));
-        props.push(prop(PropKind::DrumPallet, -7.0, 5.2, 1.57, 10));
-        props.push(prop(PropKind::BoxPallet, 0.5, 5.3, 1.5, 11));
-        props.push(prop(PropKind::BoxPallet, 2.8, 5.1, 1.62, 12));
+        props.push(prop(PropKind::BoxPallet, -5.2, -2.8, -0.05, 9));
+        props.push(prop(PropKind::DrumPallet, -7.0, 2.8, 0.1, 10));
+        props.push(prop(PropKind::BoxPallet, 0.5, 2.8, 0.04, 11));
+        props.push(prop(PropKind::BoxPallet, 2.2, 2.75, -0.05, 12));
         props.push(prop(PropKind::Barrel, -11.2, -3.2, 0.0, 13));
         props.push(prop(PropKind::Barrel03, -11.3, -2.4, 0.0, 14));
         props.push(prop(PropKind::Barrel, 11.3, 2.6, 0.0, 15));
-        props.push(prop(PropKind::WoodenCrate, -3.0, 5.6, 0.2, 16));
+        props.push(prop(PropKind::WoodenCrate, -3.0, 2.9, 0.2, 16));
         props.push(prop(PropKind::PlasticContainer, 6.7, -3.2, 0.4, 17));
         props.push(prop(PropKind::Ladder, 6.3, 7.7, 0.0, 18));
         props.push(prop(PropKind::HandTruck, -5.4, 2.6, 0.5, 19));
@@ -197,8 +156,8 @@ impl Layout {
         props.push(prop(PropKind::Table, 9.0, 3.6, 0.0, 30));
         props.push(prop(PropKind::Table, 9.0, 5.3, 0.0, 31));
         props.push(prop(PropKind::ToolCart, 11.0, 4.4, 1.57, 32));
-        props.push(prop(PropKind::ToolChest, 11.3, 6.6, -1.57, 33));
-        props.push(prop(PropKind::CratePallet, 7.8, 7.0, 0.0, 34));
+        props.push(prop(PropKind::ToolChest, 11.3, 5.8, -1.57, 33));
+        props.push(prop(PropKind::CratePallet, 10.0, 7.0, 0.0, 34));
         props.push(prop(PropKind::HandTruck, 11.4, 7.5, 0.3, 35));
         // Office.
         props.push(prop(PropKind::Desk, -10.3, 6.9, 0.0, 40));
@@ -244,8 +203,9 @@ impl Layout {
             }
         }
         // Office partition: two glass walls with a door gap, and the dock bollards above.
-        solids.push(Solid { rect: Rect::new(-8.08, 5.4, -7.92, 8.0), name: "office partition" });
-        solids.push(Solid { rect: Rect::new(-8.08, 3.5, -7.92, 4.5), name: "office partition" });
+        // The door gap is 1.4 m: a robot (0.97 m across the corners) must get in.
+        solids.push(Solid { rect: Rect::new(-8.08, 5.7, -7.92, 8.0), name: "office partition" });
+        solids.push(Solid { rect: Rect::new(-8.08, 3.5, -7.92, 4.3), name: "office partition" });
         solids.push(Solid { rect: Rect::new(-12.0, 3.42, -8.0, 3.58), name: "office partition" });
 
         let mut lamps = Vec::new();
@@ -258,15 +218,9 @@ impl Layout {
         Self { racks, props, docks, solids, lamps, trusses, columns, office, packing, aisle: 2.0 }
     }
 
-    /// First solid the footprint at this pose overlaps, or the hall edge.
-    pub fn collision(&self, x: f32, y: f32, yaw: f32) -> Option<&'static str> {
-        let half = FOOTPRINT;
-        let (s, c) = yaw.sin_cos();
-        let (ex, ey) = (half.0 * c.abs() + half.1 * s.abs(), half.0 * s.abs() + half.1 * c.abs());
-        if x.abs() + ex > HALL.0 / 2.0 - 0.1 || y.abs() + ey > HALL.1 / 2.0 - 0.1 {
-            return Some("hall wall");
-        }
-        self.solids.iter().find(|s| s.rect.hits_box(x, y, half, yaw)).map(|s| s.name)
+    /// The hall as the simulation sees it: walls and every solid.
+    pub fn sim_hall(&self) -> fleet_sim::Hall {
+        fleet_sim::Hall::new(HALL, self.solids.iter().map(|s| s.rect).collect())
     }
 }
 

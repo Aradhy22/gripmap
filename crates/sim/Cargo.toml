@@ -5,3 +5,9 @@ version.workspace = true
 description = "Skid-steer robot dynamics on floors with spatially varying friction"
 
 [dependencies]
+rayon = { version = "1", optional = true }
+
+[features]
+default = ["parallel"]
+# Step many worlds on a thread pool. Without it everything runs on one thread.
+parallel = ["dep:rayon"]

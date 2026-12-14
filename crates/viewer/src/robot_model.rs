@@ -312,9 +312,12 @@ fn spin_wheels(poses: Query<&RobotPose>, mut wheels: Query<(&Wheel, &mut Transfo
     }
 }
 
-fn spin_lidar(time: Res<Time>, mut heads: Query<&mut Transform, With<LidarHead>>) {
-    for mut t in &mut heads {
-        t.rotation = Quat::from_rotation_z(time.elapsed_secs() * 6.0 * std::f32::consts::PI);
+fn spin_lidar(time: Res<Time>, mut heads: Query<(Entity, &mut Transform), With<LidarHead>>) {
+    for (entity, mut t) in &mut heads {
+        // Every head starts at its own angle, so that a fleet does not turn in step.
+        let phase = (entity.index_u32() % 97) as f32 * 0.37;
+        t.rotation =
+            Quat::from_rotation_z(time.elapsed_secs() * 6.0 * std::f32::consts::PI + phase);
     }
 }
 

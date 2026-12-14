@@ -145,8 +145,15 @@ impl TyreParams {
     /// Linearise the bristle force for one backward Euler step. `|s|`, `g` and
     /// the limiting factor come from the slip in `patch`.
     pub fn linearise(&self, patch: &Patch, dt: f32) -> Linear {
+        let mu = self.sliding_mu(patch.grip, patch.load.max(0.0));
+        self.linearise_with(patch, mu, dt)
+    }
+
+    /// [`TyreParams::linearise`] with the sliding friction coefficient `mu` of
+    /// the patch's grip and load already worked out. It does not change from
+    /// one pass of the solver to the next.
+    pub fn linearise_with(&self, patch: &Patch, mu: f32, dt: f32) -> Linear {
         let load = patch.load.max(0.0);
-        let mu = self.sliding_mu(patch.grip, load);
         let [s0, s1, s2] = patch.slip;
         let speed = (s0 * s0 + s1 * s1 + s2 * s2).sqrt();
         let g = self.friction(mu, speed);

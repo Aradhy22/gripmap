@@ -13,6 +13,7 @@ mod layout;
 mod look;
 mod robot_model;
 mod robots;
+mod select;
 mod sim;
 mod stock;
 mod textures;
@@ -28,6 +29,23 @@ fn main() {
     // Stray key presses must not disturb an automatic capture.
     let interactive = options.shot.is_none();
     let layout = layout::Layout::hall();
+    let sim = match options.fleet {
+        Some(n) => sim::Sim::fleet(n, options.seed, &layout),
+        None => {
+            Ok(sim::Sim::single(options.demo, options.payload, options.tyre, &layout, options.seed))
+        }
+    }
+    .unwrap_or_else(|message| {
+        eprintln!("{message}");
+        std::process::exit(2);
+    });
+    let mut sim = sim;
+    sim.select(options.select - 1);
+    let camera = options.camera.unwrap_or(if options.fleet.is_some() {
+        look::CameraMode::Overview
+    } else {
+        look::CameraMode::Orbit
+    });
     App::new()
         .add_plugins(
             DefaultPlugins
@@ -55,7 +73,10 @@ fn main() {
         .add_plugins(FrameTimeDiagnosticsPlugin::default())
         .insert_resource(ClearColor(Color::srgb(0.02, 0.02, 0.025)))
         .insert_resource(Time::<Fixed>::from_seconds(CONTROL_STEP as f64))
-        .insert_resource(sim::Sim::new(options.demo, options.payload, options.tyre, &layout))
+        // If the machine cannot keep up, simulated time slows down (at most five control
+        // steps per frame) instead of the frame rate collapsing.
+        .insert_resource(Time::<Virtual>::from_max_delta(std::time::Duration::from_millis(100)))
+        .insert_resource(sim)
         .insert_resource(layout)
         .insert_resource(sim::Shot {
             target: options.shot,
@@ -64,11 +85,12 @@ fn main() {
             seconds: 0.0,
         })
         .add_plugins((
-            look::LookPlugin { quality: options.quality, mode: options.camera },
+            look::LookPlugin { quality: options.quality, mode: camera },
             environment::EnvironmentPlugin,
             floor::FloorPlugin,
             robot_model::RobotModelPlugin,
             robots::RobotsPlugin,
+            select::SelectPlugin { interactive },
             hud::HudPlugin { keys: options.keys, interactive },
         ))
         .add_systems(FixedUpdate, sim::simulate.run_if(sim::is_ready))

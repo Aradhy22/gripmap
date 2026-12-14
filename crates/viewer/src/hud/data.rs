@@ -9,15 +9,14 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use fleet_sim::floor::Surface;
+use fleet_sim::{floor::Surface, world::Other};
 
 use super::kit::*;
+use crate::layout::Layout;
 use crate::look::{CameraMode, Quality};
-use crate::sim::{SKID, Sim, tyre_name};
+use crate::sim::{FleetCounts, HIT_ALERT_SECONDS, SKID, Sim, tyre_name};
 
 pub const WHEELS: [&str; 4] = ["FL", "FR", "RL", "RR"];
-/// How long a "put back" message stays.
-const PUT_BACK_SECONDS: f32 = 4.0;
 /// Samples of history: 10 s at ten per second.
 pub const SAMPLES: usize = 100;
 /// The motor load bar runs to this fraction of the continuous rating.
@@ -46,6 +45,16 @@ pub struct Alert {
 
 #[derive(Resource, Default)]
 pub struct Snap {
+    pub fleet: bool,
+    /// "FR-1" or "FR-1 no. 17".
+    pub name: String,
+    /// The selected robot is driven by the keys.
+    pub manual: bool,
+    pub robots: usize,
+    /// Distance of the selected robot to its goal, m, and what it is doing about it.
+    pub goal: f32,
+    pub note: String,
+    pub counts: FleetCounts,
     pub demo: bool,
     pub time: f32,
     pub fps: f32,
@@ -82,6 +91,7 @@ pub struct History {
 #[derive(SystemParam)]
 pub struct Inputs<'w, 's> {
     pub sim: Res<'w, Sim>,
+    pub layout: Res<'w, Layout>,
     pub camera: Res<'w, CameraMode>,
     pub quality: Res<'w, Quality>,
     pub diagnostics: Res<'w, DiagnosticsStore>,
@@ -104,20 +114,20 @@ pub fn refresh(
     }
     *since = 0.0;
     let sim = &*inputs.sim;
-    let robot = &sim.driver.robot;
+    let robot = sim.robot();
     let (vx, vy) = robot.velocity();
 
     let mut wheels = [WheelSnap::default(); 4];
     for (i, w) in wheels.iter_mut().enumerate() {
         let telemetry = &robot.wheels[i];
         let (x, y) = robot.wheel_world(i);
-        let contact = sim.floor.contact(x, y, sim.time);
+        let contact = sim.floor().contact(x, y, sim.floor_time());
         let motor = &robot.motors[i];
         *w = WheelSnap {
             slip: telemetry.slip_speed(),
             force: Vec2::new(telemetry.force.0, telemetry.force.1),
             mu: telemetry.mu,
-            surface: match sim.floor.surface(x, y) {
+            surface: match sim.floor().surface(x, y) {
                 Surface::Concrete => "Concrete",
                 Surface::Tile => "Tile",
                 Surface::Polished => "Polished",
@@ -132,6 +142,13 @@ pub fn refresh(
     let slip_max = wheels.iter().map(|w| w.slip).fold(0.0, f32::max);
     let load_max = wheels.iter().map(|w| w.load).fold(0.0, f32::max);
 
+    snap.fleet = sim.is_fleet();
+    snap.name = if snap.fleet { sim.name(sim.selected) } else { "FR-1".into() };
+    snap.manual = sim.manual();
+    snap.robots = sim.robot_count();
+    snap.goal = sim.distance_to_goal().unwrap_or(0.0);
+    snap.note = goal_note(sim);
+    snap.counts = sim.counts();
     snap.demo = sim.demo;
     snap.time = sim.time;
     snap.fps = inputs
@@ -141,7 +158,8 @@ pub fn refresh(
         .unwrap_or(0.0) as f32;
     snap.camera = inputs.camera.name();
     snap.quality = inputs.quality.name();
-    snap.tyre = format!("{}, {:.0} kg", tyre_name(sim.tyre), sim.payload);
+    snap.tyre =
+        format!("{}, {:.0} kg", tyre_name(robot.params.tyre.kind), robot.params.payload.mass);
     snap.command = (sim.command.linear, sim.command.angular);
     snap.speed = vx;
     snap.sideways = vy;
@@ -161,6 +179,20 @@ pub fn refresh(
     let mut alerts = Vec::new();
     if robot.battery.cut_off {
         alerts.push(Alert { tag: "BATTERY", message: "cut-off, power removed".into(), color: BAD });
+    }
+    if let Some(hit) = &sim.hits[sim.selected]
+        && sim.time - hit.time < HIT_ALERT_SECONDS
+    {
+        let with = match hit.other {
+            Other::Robot(j) => sim.name(j),
+            Other::Solid(k) => format!("a {}", inputs.layout.solids[k].name),
+            Other::Wall(_) => "the hall wall".to_string(),
+        };
+        alerts.push(Alert {
+            tag: "COLLISION",
+            message: format!("hit {with}, peak {:.0} N", hit.peak),
+            color: BAD,
+        });
     }
     let hottest = robot.motors.iter().map(|m| m.winding_temp as f32).fold(0.0, f32::max);
     let params = &robot.params;
@@ -182,12 +214,6 @@ pub fn refresh(
             message: format!("motor {} at {:.0}% of rating", WHEELS[at], 100.0 * load_max),
             color: BAD,
         });
-    }
-    if let Some(reset) = &sim.reset
-        && sim.time - reset.time < PUT_BACK_SECONDS
-        && sim.time >= reset.time
-    {
-        alerts.push(Alert { tag: "PUT BACK", message: reset.text.clone(), color: WARN });
     }
     if slip_max > SKID {
         alerts.push(Alert {
@@ -213,9 +239,39 @@ pub fn refresh(
     }
 }
 
+/// What the selected robot is doing about its goal, in words.
+fn goal_note(sim: &Sim) -> String {
+    let Some(traffic) = &sim.traffic else {
+        return "gap to the ghost: same commands, dry floor".into();
+    };
+    let i = sim.selected;
+    if sim.manual() {
+        "you drive; traffic takes over 3 s after the last key".into()
+    } else if let Some(j) = traffic.waiting_for(i) {
+        format!("giving way to {}", sim.name(j))
+    } else if traffic.dwelling(i) {
+        "arrived; this is its next goal".into()
+    } else {
+        format!("on its way; goals reached so far: {}", traffic.robot_goals(i))
+    }
+}
+
 /// Which readout a text node shows.
 #[derive(Component, Clone, Copy)]
 pub enum Field {
+    Name,
+    /// Headline of the Motion card: the gap to the ghost, or the distance to the goal.
+    GapTitle,
+    GapNote,
+    MapTitle,
+    FleetSliding,
+    FleetSlips,
+    FleetOverloaded,
+    FleetWaiting,
+    FleetContacts,
+    FleetLow,
+    FleetGoals,
+    FleetCount,
     Mode,
     Time,
     Fps,
@@ -244,11 +300,53 @@ impl Field {
     pub fn text(self, s: &Snap) -> (String, Color) {
         let signed = |v: f32| format!("{v:+.2}");
         match self {
-            Field::Mode => (if s.demo { "DEMO" } else { "MANUAL" }.into(), ACCENT),
+            Field::Name => (s.name.clone(), TEXT),
+            Field::GapTitle => (
+                if s.fleet { "Distance to the goal" } else { "Pushed off the dry path by" }.into(),
+                TEXT,
+            ),
+            Field::GapNote => (s.note.clone(), DIM),
+            Field::MapTitle => (
+                if s.fleet {
+                    format!("Hall, grip for the tyres of {}", s.name)
+                } else {
+                    "Hall, grip colours".into()
+                },
+                TEXT,
+            ),
+            Field::FleetSliding => {
+                (s.counts.sliding.to_string(), if s.counts.sliding > 0 { WARN } else { TEXT })
+            }
+            Field::FleetSlips => {
+                (s.counts.slips.to_string(), if s.counts.slips > 0 { WARN } else { TEXT })
+            }
+            Field::FleetOverloaded => {
+                (s.counts.overloaded.to_string(), if s.counts.overloaded > 0 { BAD } else { TEXT })
+            }
+            Field::FleetWaiting => (s.counts.waiting.to_string(), TEXT),
+            Field::FleetContacts => {
+                (s.counts.contacts.to_string(), if s.counts.contacts > 0 { WARN } else { TEXT })
+            }
+            Field::FleetLow => (
+                s.counts.low_battery.to_string(),
+                if s.counts.low_battery > 0 { BAD } else { TEXT },
+            ),
+            Field::FleetGoals => (s.counts.goals.to_string(), TEXT),
+            Field::FleetCount => (format!("{} robots", s.robots), DIM),
+            Field::Mode => (
+                match (s.fleet, s.manual, s.demo) {
+                    (true, true, _) | (false, _, false) => "MANUAL",
+                    (true, false, _) => "TRAFFIC",
+                    (false, _, true) => "DEMO",
+                }
+                .into(),
+                ACCENT,
+            ),
             Field::Time => (format!("t {:6.1} s", s.time), TEXT),
             Field::Fps => (format!("{:3.0} fps", s.fps), DIM),
             Field::Camera => (format!("{} view, {} quality", s.camera, s.quality), DIM),
             Field::Tyre => (s.tyre.clone(), DIM),
+            Field::Gap if s.fleet => (format!("{:.1}", s.goal), TEXT),
             Field::Gap => (
                 format!("{:.2}", s.gap),
                 if s.gap >= 0.5 {
@@ -371,6 +469,12 @@ pub enum Show {
     History,
     Map,
     Keys,
+    /// The fleet card.
+    Fleet,
+    /// Legend of the fleet map.
+    FleetLegend,
+    /// Ghost legend (single robot).
+    Ghost,
 }
 
 /// Below this width (logical pixels) the centre is too narrow for history or keys.
@@ -397,6 +501,9 @@ impl Show {
             Show::History => s.window.x >= NARROW && s.window.y >= 600.0 && !s.keys,
             Show::Map => map_size(s).is_some() && Show::Side.visible(s),
             Show::Keys => s.keys,
+            Show::Fleet => s.fleet && s.window.y >= 680.0 && Show::Side.visible(s),
+            Show::FleetLegend => s.fleet,
+            Show::Ghost => !s.fleet,
         }
     }
 }

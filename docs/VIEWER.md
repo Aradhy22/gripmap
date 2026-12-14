@@ -42,9 +42,8 @@ Axes: sim (x forward, y left, z up) is Bevy (x, z, -y). Metres everywhere.
 Nothing floats, intersects or repeats in an obvious pattern: vary rotation, size, tint
 and fill with a seeded random generator. Dust, scuffs and slight disorder are wanted.
 
-The sim has no collisions yet. `layout.rs` lists every solid object as a rectangle so
-that phase 2 can use the same data. Until then, a robot that enters one is put back at
-the start, and the overlay says why. The demo route stays clear.
+`layout.rs` lists every solid object as a rectangle; the simulated hall is built from them.
+The demo route stays clear.
 
 ## Floor
 
@@ -105,7 +104,7 @@ second cue such as an icon, word or position.
 - **Bottom right, map**: plan of the hall coloured by grip with legend, robot, ghost
   and both paths.
 - **Alerts**: one line under the top bar: sliding, overload, driver cutting power,
-  battery cut-off, put back after a collision.
+  battery cut-off, collision.
 - **Keys**: a compact hint row; H shows the full list and hides it again.
 
 Readouts change at most 10 times a second and have fixed width. Layout must hold from

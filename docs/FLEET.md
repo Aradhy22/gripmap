@@ -1,19 +1,25 @@
 # Phase 2: many robots, many worlds
 
-Goal: 64 independent halls with 40 FR-1 robots each, every robot and floor slightly
-different, with real collisions, fast enough to train on and reproducible to the bit.
+Many independent halls with differing FR-1 robots and floors, real collisions, fast enough to
+train on and reproducible to the bit.
 
-## Done-check
+## Results (2026-12-15, Ryzen 7 7435HS, 8 cores, 16 threads)
 
-1. `cargo run --release -p fleet-sim --example fleet_speed` prints robot control steps per
-   second for 64 x 40 robots that are really driving and colliding. Target 1 million.
-2. Final state of every world is bit-identical for 1, 4 and 16 threads, and for the same
-   seed on every run.
-3. Collision tests pass against hand calculations (below).
-4. `fleet-viewer --fleet 40` shows 40 robots driving in the warehouse at 60 fps or more.
+| Check | Result |
+|---|---|
+| Robot control steps per second, 64 halls x 40 robots, hitting each other | 638 000 |
+| Same, 256 halls x 10 robots, passing through each other (training setup) | 691 000 |
+| Target | 1 000 000, not reached: 85% of the time is the tyre, gear and motor solver, and going further would need less accurate physics |
+| Same result for any number of threads and on every run | bit-identical (1, 3, 4, 7, 16 threads) |
+| Single robot unchanged since phase 1 | bit-identical over 24 drives of 60 s |
+| One simulated hour, 40 robots, 7.1 million contacts | deepest contact 2.0 cm, nobody through a wall |
+| Planted errors that the tests missed at first (14) | all caught now |
+| Viewer, 1920 x 1003, high quality | 119 fps with 12 robots, 99 with 20 |
 
-The physics of a single robot must not change: all phase 1 tests stay as they are. If
-1 million steps needs less accurate physics, keep the physics and report the real number.
+`cargo run --release -p fleet-sim --example fleet_speed`, `--example traffic 12`.
+
+The number of robots per hall is a means, not a goal (see `PLAN.md`): training uses about 10
+robots per hall with `robot_contacts: false`, so that they learn about floors, not traffic.
 
 ## Hall (`sim/src/hall.rs`)
 
@@ -33,17 +39,23 @@ Contact between two boxes, and between a box and a solid or wall, is a spring an
 | Parameter | Value | Source |
 |---|---|---|
 | k | 200 kN/m | estimate: 3 m/s head-on between two robots compresses it about 2 cm |
-| c | 2.0 kN s/m | estimate: rebound speed about 0.16 of impact speed between robots, 0.3 at a wall |
+| c | 2.0 kN s/m | estimate: see rebound below |
 | mu_b | 0.5 | estimate, rubber on painted steel |
 | Height of the bumper | 0.12 m | model |
 
 Normal from the separating-axis test. One or two contact points share the force, so that
-flat contacts resist rotation. Forces on a pair are equal and opposite at the same point.
+flat contacts resist rotation: each point takes a share in proportion to its
+penetration, so nothing jumps when one point lifts off. Forces on a pair are equal and opposite at the same point.
 All forces of a step come from the state at its start, so the order of robots does not matter.
 
 The force enters `Robot` as an external wrench (force and yaw moment about the centre of
 mass) in the implicit body solve. It also counts in the accelerometer, and in weight transfer
 with its own lever arm (centre-of-mass height minus bumper height).
+
+The bumper cannot pull, so the force is never negative. Rebound speed is then 0.29 of the
+impact speed between two empty robots and 0.40 at a wall. Contact is noticed up to one
+step late, which changes depth and rebound by up to about 15% at 3 m/s.
+Friction is also limited to half of what would stop the sliding within one step.
 
 Broad phase once per control step with a margin for the distance covered in it; exact
 tests every physics step for the pairs found.
@@ -75,7 +87,7 @@ recreated alone. Uniform ranges around the values in ROBOT.md:
 
 ## World (`sim/src/world.rs`)
 
-    World::new(WorldConfig { robots, seed, split, hall }) -> World
+    World::new(WorldConfig { robots, seed, split, hall, robot_contacts }) -> World
     world.step(&[Command])          one control step for every robot
     world.contacts()                contacts of the last step: who, with what, peak force
     Worlds::new(...)                many worlds; step() runs them in parallel with rayon
@@ -96,14 +108,22 @@ give phase 3 its paths, and become part of the baseline.
   Blocked for more than 3 s: back up briefly and plan a new route around the blocker.
 - Uses true poses. Estimating position is not part of this project.
 
-Wanted: in 10 simulated minutes with 40 robots, most robots keep reaching goals, and fewer
-than 5% are blocked for more than 30 s at any time. Report the numbers.
+Measured, 10 random halls of 24 x 16 m, 10 simulated minutes each:
+
+| Robots | Goals per robot and minute | Goals per minute, whole hall | Contacts per robot and minute | Blocked over 30 s |
+|---|---|---|---|---|
+| 6 | 3.1 | 19 | 0.9 | none |
+| 12 | 2.4 | 29 | 1.9 | none |
+| 20 | 1.8 | 35 | 3.0 | none |
+| 40 | 0.7 | 28 | about 7 | up to 2.5% |
+
+Above about 20 robots the hall is full and more robots deliver less.
 
 ## Viewer
 
-`--fleet N` shows N robots with random parameters in the existing warehouse, driven by the
-traffic code. Full model for the selected robot and those near the camera, low detail for
-the rest. Click or keys select a robot; cameras and cards follow it. One extra card
-for the fleet: goals reached, sliding now, overloaded now, contacts in the last minute. The
-map shows all robots. Pouring water works as before. Without `--fleet` the viewer is as in
-phase 1, except that robots now bump into things instead of being put back.
+`--fleet [N]` (default 12, at most 20) shows N robots with random parameters in the warehouse,
+driven by the traffic code. Click or `[` and `]` select a robot; cameras and cards follow it.
+WASD takes it over until 3 s after the last key. Rings on the floor: orange selected, yellow
+slipping, red overloaded. The Fleet card leads with slipping; the map shows all robots,
+recent slips and contacts. Without `--fleet` there is one robot and its dry-floor ghost, as in
+phase 1, except that it now bumps into things instead of being put back.

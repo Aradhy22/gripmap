@@ -45,9 +45,30 @@ impl MotorParams {
         }
     }
 
+    /// The same motor with its torque constant and resistance scaled.
+    pub fn trimmed(&self, trim: MotorTrim) -> Self {
+        Self {
+            torque_constant: self.torque_constant * trim.torque,
+            resistance_25: self.resistance_25 * trim.resistance,
+            ..self.clone()
+        }
+    }
+
     pub fn resistance(&self, winding_temp: f32) -> f32 {
         self.resistance_25 * (1.0 + self.copper_coefficient * (winding_temp - 25.0))
     }
+}
+
+/// Factors on one motor's torque constant and terminal resistance. The two
+/// sides of a robot may carry motors from different batches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotorTrim {
+    pub torque: f32,
+    pub resistance: f32,
+}
+
+impl MotorTrim {
+    pub const NONE: MotorTrim = MotorTrim { torque: 1.0, resistance: 1.0 };
 }
 
 #[derive(Clone, Debug, PartialEq)]

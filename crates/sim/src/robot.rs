@@ -12,7 +12,7 @@
 use crate::battery::{BatteryParams, BatteryState};
 use crate::body::{Body, Payload};
 use crate::floor::{Contact, Floor};
-use crate::motor::{DriverParams, Drivetrain, GearParams, MotorParams, MotorState};
+use crate::motor::{DriverParams, Drivetrain, GearParams, MotorParams, MotorState, MotorTrim};
 use crate::tyre::{Linear, Patch, TyreParams, TyreType};
 
 pub const GRAVITY: f32 = 9.81;
@@ -36,8 +36,14 @@ pub struct RobotParams {
     /// Distance from the robot centre to the left and right wheels.
     pub half_track: f32,
     pub wheel_radius: f32,
+    /// The radius the wheel-speed controller believes the wheels have. A robot
+    /// whose real `wheel_radius` differs drives a little faster or slower than
+    /// commanded.
+    pub nominal_wheel_radius: f32,
     pub tyre: TyreParams,
     pub motor: MotorParams,
+    /// Per-wheel deviation of the motor constants from `motor`.
+    pub motor_trim: [MotorTrim; 4],
     pub gear: GearParams,
     pub driver: DriverParams,
     pub battery: BatteryParams,
@@ -54,8 +60,10 @@ impl RobotParams {
             half_wheelbase: 0.20,
             half_track: 0.25,
             wheel_radius: 0.10,
+            nominal_wheel_radius: 0.10,
             tyre,
             motor: MotorParams::re40(),
+            motor_trim: [MotorTrim::NONE; 4],
             gear: GearParams::gp42c(),
             driver: DriverParams::escon(),
             battery: BatteryParams::lf_20_24(),
@@ -85,6 +93,11 @@ impl RobotParams {
     /// Motor rotor plus gearbox input, seen at the output shaft.
     pub fn motor_inertia(&self) -> f32 {
         (self.motor.rotor_inertia + self.gear.inertia) * self.gear.ratio * self.gear.ratio
+    }
+
+    /// The motor of one wheel: `motor` with that wheel's trim applied.
+    pub fn wheel_motor(&self, wheel: usize) -> MotorParams {
+        self.motor.trimmed(self.motor_trim[wheel])
     }
 
     /// Wheel position relative to the centre of mass.
@@ -124,6 +137,33 @@ impl WheelTelemetry {
     }
 }
 
+/// A force from outside on the robot (a bumper contact), in the body frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wrench {
+    /// Force on the centre of mass, N (forward, left).
+    pub force: (f32, f32),
+    /// Moment about the centre of mass, N m, counter-clockwise.
+    pub moment: f32,
+    /// Height above the floor at which the force acts, m. It sets the weight
+    /// transfer: the lever arm is the centre-of-mass height minus this.
+    pub height: f32,
+}
+
+impl Wrench {
+    pub const NONE: Wrench = Wrench { force: (0.0, 0.0), moment: 0.0, height: 0.0 };
+
+    /// A force `force` (body frame) applied at `point` (body frame, relative to
+    /// the robot centre) at `height`, for a robot whose centre of mass is `com`.
+    pub fn at_point(force: (f32, f32), point: (f32, f32), com: (f32, f32), height: f32) -> Self {
+        let (rx, ry) = (point.0 - com.0, point.1 - com.1);
+        Self { force, moment: rx * force.1 - ry * force.0, height }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.force == (0.0, 0.0) && self.moment == 0.0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Robot {
     pub params: RobotParams,
@@ -148,6 +188,9 @@ pub struct Robot {
     /// weight transfer, and the yaw acceleration.
     accel: (f32, f32),
     yaw_accel: f32,
+    /// `accel` as weight transfer sees it: an outside force acts at a different
+    /// height from the tyre forces.
+    lean_accel: (f32, f32),
     /// Passes the last step's solver needed, and whether its coefficients
     /// settled before the cap [`MAX_ITERATIONS`].
     pub iterations: usize,
@@ -193,6 +236,7 @@ impl Robot {
             bristle: [[0.0; 3]; 4],
             accel: (0.0, 0.0),
             yaw_accel: 0.0,
+            lean_accel: (0.0, 0.0),
             iterations: 0,
             settled: true,
         }
@@ -202,6 +246,18 @@ impl Robot {
     pub fn velocity(&self) -> (f32, f32) {
         let (cx, cy) = self.params.body.com;
         (self.vx + self.yaw_rate * cy, self.vy - self.yaw_rate * cx)
+    }
+
+    /// Velocity of the centre of mass in the body frame (forward, left).
+    pub fn com_velocity(&self) -> (f32, f32) {
+        (self.vx, self.vy)
+    }
+
+    /// World position of the centre of mass.
+    pub fn com_world(&self) -> (f32, f32) {
+        let (s, c) = self.yaw.sin_cos();
+        let (cx, cy) = self.params.body.com;
+        (self.x + c * cx - s * cy, self.y + s * cx + c * cy)
     }
 
     /// Acceleration of the robot centre in the body frame, m/s^2 (what an
@@ -273,8 +329,8 @@ impl Robot {
         // Where the resultant weight meets the floor, as a fraction of the
         // wheelbase and track. Beyond +-1 the robot would be tipping.
         let lean = p.body.com_height / GRAVITY;
-        let fx = ((p.body.com.0 - lean * self.accel.0) / p.half_wheelbase).clamp(-1.0, 1.0);
-        let fy = ((p.body.com.1 - lean * self.accel.1) / p.half_track).clamp(-1.0, 1.0);
+        let fx = ((p.body.com.0 - lean * self.lean_accel.0) / p.half_wheelbase).clamp(-1.0, 1.0);
+        let fy = ((p.body.com.1 - lean * self.lean_accel.1) / p.half_track).clamp(-1.0, 1.0);
         let quarter = p.body.mass * GRAVITY / 4.0;
         std::array::from_fn(|i| {
             let sx = if i < 2 { 1.0 } else { -1.0 };
@@ -286,27 +342,60 @@ impl Robot {
     /// Advance by `dt` seconds with `currents` demanded from the four motor
     /// drivers, A. Keep `dt` at or below [`crate::MAX_STEP`].
     pub fn step(&mut self, currents: [f32; 4], floor: &Floor, time: f32, dt: f32) {
-        let contacts = std::array::from_fn(|i| {
-            let (x, y) = self.wheel_world(i);
-            floor.contact(x, y, time)
-        });
-        self.step_on(currents, contacts, dt);
+        self.step_with_wrench(currents, floor, time, dt, Wrench::NONE);
     }
 
-    fn step_on(&mut self, demand: [f32; 4], contacts: [Contact; 4], dt: f32) {
+    /// [`Robot::step`] with a force from outside, held for the step. With
+    /// [`Wrench::NONE`] the result is bit-identical to `step`.
+    pub fn step_with_wrench(
+        &mut self,
+        currents: [f32; 4],
+        floor: &Floor,
+        time: f32,
+        dt: f32,
+        wrench: Wrench,
+    ) {
+        let contacts = self.floor_contacts(floor, time);
+        self.step_with_contacts(currents, contacts, dt, wrench);
+    }
+
+    /// What the four wheels stand on at `time`.
+    pub fn floor_contacts(&self, floor: &Floor, time: f32) -> [Contact; 4] {
+        let (s, c) = self.yaw.sin_cos();
+        std::array::from_fn(|i| {
+            let (wx, wy) = self.params.wheel_position(i);
+            floor.contact(self.x + c * wx - s * wy, self.y + s * wx + c * wy, time)
+        })
+    }
+
+    /// [`Robot::step_with_wrench`] with the floor already looked up.
+    pub fn step_with_contacts(
+        &mut self,
+        currents: [f32; 4],
+        contacts: [Contact; 4],
+        dt: f32,
+        wrench: Wrench,
+    ) {
+        self.step_on(currents, contacts, dt, wrench);
+    }
+
+    fn step_on(&mut self, demand: [f32; 4], contacts: [Contact; 4], dt: f32, wrench: Wrench) {
         let p = &self.params;
         let r = p.wheel_radius;
         let (mass, inertia) = (p.body.mass, p.body.yaw_inertia);
         let (jw, jm) = (p.wheel_inertia(), p.motor_inertia());
         let rp = p.tyre.patch_radius();
-        let train = Drivetrain { motor: &p.motor, gear: &p.gear };
+        let wheel_motors: [MotorParams; 4] = std::array::from_fn(|i| p.wheel_motor(i));
+        let trains: [Drivetrain; 4] =
+            std::array::from_fn(|i| Drivetrain { motor: &wheel_motors[i], gear: &p.gear });
         let gear = &p.gear;
         let slack = gear.backlash / 2.0;
         let loads = self.wheel_loads();
         let offsets: [(f32, f32); 4] = std::array::from_fn(|i| p.wheel_offset(i));
         let grips: [f32; 4] = std::array::from_fn(|i| p.tyre.grip(&contacts[i]));
+        let mus: [f32; 4] = std::array::from_fn(|i| p.tyre.sliding_mu(grips[i], loads[i].max(0.0)));
         let resistance: [f32; 4] =
-            std::array::from_fn(|i| p.motor.resistance(self.motors[i].winding_temp as f32));
+            std::array::from_fn(|i| wheel_motors[i].resistance(self.motors[i].winding_temp as f32));
         let limits: [f32; 4] =
             std::array::from_fn(|i| p.driver.limit(&p.motor, self.motors[i].winding_temp as f32));
         let v_max = p.driver.voltage_fraction * self.battery.voltage;
@@ -315,9 +404,9 @@ impl Robot {
         let motor_drive = |i: usize, wm: f32| {
             if self.battery.cut_off {
                 // The BMS is open: no current, but the losses remain.
-                return train.drive(0.0, 0.0, resistance[i], 1e6, wm);
+                return trains[i].drive(0.0, 0.0, resistance[i], 1e6, wm);
             }
-            train.drive(demand[i], limits[i], resistance[i], v_max, wm)
+            trains[i].drive(demand[i], limits[i], resistance[i], v_max, wm)
         };
 
         let (vx0, vy0, wz0) = (self.vx, self.vy, self.yaw_rate);
@@ -345,11 +434,16 @@ impl Robot {
             let m = mass / dt;
             let mut a = [m, 0.0, 0.0, m, 0.0, inertia / dt]; // xx xy xw yy yw ww
             let mut b = [m * vx_rot, m * vy_rot, inertia / dt * wz0];
+            if !wrench.is_zero() {
+                b[0] += wrench.force.0;
+                b[1] += wrench.force.1;
+                b[2] += wrench.moment;
+            }
 
             for i in 0..4 {
                 let (lx, ly) = offsets[i];
                 let slip = [r * w[i] - (v.0 - v.2 * ly), -(v.1 + v.2 * lx), -rp * v.2];
-                let tyre = p.tyre.linearise(
+                let tyre = p.tyre.linearise_with(
                     &Patch {
                         grip: grips[i],
                         load: loads[i],
@@ -357,6 +451,7 @@ impl Robot {
                         roll_speed: r * w[i].abs(),
                         bristle: self.bristle[i],
                     },
+                    mus[i],
                     dt,
                 );
                 let c = tyre.c;
@@ -471,16 +566,25 @@ impl Robot {
             state.torque = if q.contact == 0 { 0.0 } else { q.t0 + q.k * (wm[i] - w[i]) };
             state.speed = wm[i];
             state.current = drive.current;
-            state.voltage = resistance[i] * drive.current + train.gain() * wm[i];
+            state.voltage = resistance[i] * drive.current + trains[i].gain() * wm[i];
             state.load = drive.current.abs() / p.motor.continuous_current;
-            state.heat(&p.motor, drive.current, dt);
+            state.heat(&wheel_motors[i], drive.current, dt);
             motor_power += state.voltage * drive.current;
             self.motor_angle[i] += (wm[i] * dt) as f64;
         }
         self.battery.step(&p.battery, motor_power, dt);
         self.wheel_speed = w;
-        self.accel = (fx / mass, fy / mass);
-        self.yaw_accel = torque / inertia;
+        if wrench.is_zero() {
+            self.accel = (fx / mass, fy / mass);
+            self.yaw_accel = torque / inertia;
+            self.lean_accel = self.accel;
+        } else {
+            self.accel = ((fx + wrench.force.0) / mass, (fy + wrench.force.1) / mass);
+            self.yaw_accel = (torque + wrench.moment) / inertia;
+            let h = p.body.com_height;
+            let k = (h - wrench.height) / (mass * h);
+            self.lean_accel = (fx / mass + wrench.force.0 * k, fy / mass + wrench.force.1 * k);
+        }
 
         let old = self.velocity();
         (self.vx, self.vy, self.yaw_rate) = v;
@@ -503,7 +607,14 @@ pub const MAX_ITERATIONS: usize = 24;
 /// `tanh(x / scale) / x`, finite at zero.
 fn saturation(x: f32, scale: f32) -> f32 {
     let z = x / scale;
-    if z < 1e-3 { 1.0 / scale } else { z.tanh() / x }
+    if z < 1e-3 {
+        1.0 / scale
+    } else if z >= 10.0 {
+        // tanh is exactly 1.0 in f32 from about 9.01 on: skip the call.
+        1.0 / x
+    } else {
+        z.tanh() / x
+    }
 }
 
 pub fn wrap_angle(a: f32) -> f32 {

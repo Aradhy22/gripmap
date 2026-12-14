@@ -36,8 +36,8 @@ impl WheelSpeedController {
     pub fn targets(params: &RobotParams, command: Command) -> [f32; 2] {
         let turn = command.angular * params.half_track;
         [
-            (command.linear - turn) / params.wheel_radius,
-            (command.linear + turn) / params.wheel_radius,
+            (command.linear - turn) / params.nominal_wheel_radius,
+            (command.linear + turn) / params.nominal_wheel_radius,
         ]
     }
 

@@ -2,8 +2,8 @@
 
 Skid-steer robots learning to drive on floors with changing grip, in Rust.
 
-Phase 1 of 6 is done (see `docs/PLAN.md`): one detailed robot, mixed floors and a live
-warehouse viewer. There is no RL yet.
+Phases 1 and 2 of 6 are done (see `docs/PLAN.md`): a detailed robot on mixed floors, many
+halls simulated at once, scripted traffic and a live warehouse viewer. There is no RL yet.
 
 ## Run
 
@@ -14,7 +14,9 @@ Needs Rust 1.97 or newer from [rustup](https://rustup.rs); the `cargo` packaged 
 python3 scripts/fetch_assets.py                         # once: textures and models, 61 MB
 cargo run --release -p fleet-viewer                     # drive with WASD or arrows
 cargo run --release -p fleet-viewer -- --demo --chase   # watch it slide on a puddle
+cargo run --release -p fleet-viewer -- --fleet          # 12 robots in traffic, click one
 cargo test --release                                    # all tests
+cargo run --release -p fleet-sim --example value_of_grip  # is knowing the floor worth it?
 cargo run --release -p fleet-sim --example friction_sweep
 ```
 
@@ -36,7 +38,8 @@ sliding grip; weight transfer; encoder and IMU errors. The floor is flat.
 
 Tyre values are estimates. Nothing has been validated on a physical robot.
 
-There are no collisions yet: a robot that touches a rack or wall is put back at the start.
+Robots collide with each other, racks and walls through a rubber-bumper model
+(`docs/FLEET.md`).
 
 ## Assets
 

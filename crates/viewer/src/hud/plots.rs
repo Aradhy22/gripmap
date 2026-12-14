@@ -5,7 +5,8 @@ use bevy::prelude::*;
 use super::canvas::*;
 use super::data::*;
 use crate::layout::{HALL, Layout};
-use crate::sim::{SKID, Sim};
+use crate::robot_model::Status;
+use crate::sim::{FLASH_SECONDS, SKID, SLIP_MARK_SECONDS, Sim};
 
 /// Wheel colour from slip speed: green below half the skid limit, amber at it, red at twice.
 pub fn slip_color(slip: f32) -> Rgba {
@@ -106,11 +107,11 @@ pub fn ramp(canvas: &mut Canvas, size: Vec2) {
     }
 }
 
-/// The map's grip background, redrawn once a second.
+/// The map's background, redrawn once a second.
 #[derive(Resource, Default)]
 pub struct MapCache {
     background: Option<Canvas>,
-    key: (u32, u32, u32, u32),
+    key: (u32, u32, u32, u32, usize),
 }
 
 /// World metres to canvas pixels: a margin of 4 px, +x right, +y up.
@@ -130,11 +131,15 @@ impl View {
     }
 }
 
-fn background(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout) {
-    let view = View::new(size);
+/// Layer 1: grip as the selected robot's tyres find it on the true floor, in 2 px blocks.
+///
+/// This is the layer that the shared grip map of phase 5 replaces or overlays: a function
+/// of (canvas, view) that paints the estimated grip per place. Everything drawn after it
+/// (hall structure, marks, robots) stays as it is.
+fn grip_layer(canvas: &mut Canvas, view: &View, sim: &Sim) {
     let s = canvas.scale;
     let (w, h) = (canvas.width as i32, canvas.height as i32);
-    let tyre = &sim.driver.robot.params.tyre;
+    let tyre = &sim.robot().params.tyre;
     let top_left = view.at(-HALL.0 / 2.0, HALL.1 / 2.0) * s;
     let bottom_right = view.at(HALL.0 / 2.0, -HALL.1 / 2.0) * s;
     let block = 2;
@@ -144,7 +149,7 @@ fn background(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout) {
         while x < bottom_right.x.ceil() as i32 {
             let world_x = ((x as f32 + 1.0) / s - view.centre.x) / view.scale;
             let world_y = -((y as f32 + 1.0) / s - view.centre.y) / view.scale;
-            let contact = sim.floor.contact(world_x, world_y, sim.time);
+            let contact = sim.floor().contact(world_x, world_y, sim.floor_time());
             let c = mix(grip_color(tyre.grip(&contact)), rgb(0.05, 0.06, 0.08), 0.4);
             for dy in 0..block {
                 for dx in 0..block {
@@ -162,6 +167,10 @@ fn background(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout) {
         }
         y += block;
     }
+}
+
+/// Layer 2: racks, solids and the outline of the hall.
+fn hall_layer(canvas: &mut Canvas, view: &View, layout: &Layout) {
     let rect = |canvas: &mut Canvas, r: &crate::layout::Rect, color: Rgba| {
         let (a, b) = (view.at(r.x0, r.y1), view.at(r.x1, r.y0));
         canvas.rect(a, b - a, color);
@@ -172,7 +181,6 @@ fn background(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout) {
     for solid in &layout.solids {
         rect(canvas, &solid.rect, rgb(0.20, 0.22, 0.27));
     }
-    // Hall outline.
     let (a, b) = (view.at(-HALL.0 / 2.0, HALL.1 / 2.0), view.at(HALL.0 / 2.0, -HALL.1 / 2.0));
     for (p, q) in [
         (a, Vec2::new(b.x, a.y)),
@@ -196,12 +204,36 @@ fn trail(
     canvas.polyline(&points, width, color);
 }
 
-/// The map: cached grip background, then both paths, ghost and robot.
+fn circle(canvas: &mut Canvas, at: Vec2, radius: f32, width: f32, color: Rgba) {
+    let points: Vec<Vec2> = (0..=20)
+        .map(|k| {
+            let a = k as f32 / 20.0 * std::f32::consts::TAU;
+            at + Vec2::new(a.cos(), a.sin()) * radius
+        })
+        .collect();
+    canvas.polyline(&points, width, color);
+}
+
+/// The marker colour of a robot by what it is doing. Slipping and overload are the colours
+/// that matter; the rest stays quiet.
+fn status_color(status: Status) -> Rgba {
+    match status {
+        Status::Slipping => rgb(1.0, 0.76, 0.22),
+        Status::Overload => rgb(1.0, 0.30, 0.26),
+        Status::Driving => rgb(0.86, 0.92, 1.0),
+        Status::Idle => rgb(0.52, 0.58, 0.68),
+    }
+}
+
+/// The map: cached grip and hall layers, then (in this order) where robots slipped, the
+/// selected robot's route, every robot, and contact flashes.
 pub fn map(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout, cache: &mut MapCache) {
-    let key = (canvas.width, canvas.height, sim.epoch, sim.time as u32);
+    let key = (canvas.width, canvas.height, sim.epoch, sim.floor_time() as u32, sim.selected);
     if cache.key != key || cache.background.is_none() {
         let mut bg = Canvas::new(size, canvas.scale);
-        background(&mut bg, size, sim, layout);
+        let view = View::new(size);
+        grip_layer(&mut bg, &view, sim);
+        hall_layer(&mut bg, &view, layout);
         cache.background = Some(bg);
         cache.key = key;
     }
@@ -209,27 +241,87 @@ pub fn map(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout, cache: &
         canvas.data.copy_from_slice(&bg.data);
     }
     let view = View::new(size);
-    trail(canvas, &view, &sim.ghost_path, 1.4, [1.0, 1.0, 1.0, 0.75]);
-    trail(canvas, &view, &sim.path, 2.0, rgb(1.0, 0.55, 0.12));
-    let marker = |canvas: &mut Canvas, robot: &fleet_sim::Robot, fill: Rgba, ring: bool| {
-        let at = view.at(robot.x, robot.y);
-        let half = Vec2::new(0.38, 0.30) * view.scale;
-        let half = half.max(Vec2::new(6.0, 4.5));
-        let yaw = -robot.yaw;
-        if ring {
-            canvas.obox(at, half + Vec2::splat(1.5), yaw, 2.5, fill);
-            canvas.obox(at, half - Vec2::splat(0.5), yaw, 1.5, rgb(0.05, 0.06, 0.08));
-        } else {
-            canvas.obox(at, half + Vec2::splat(1.5), yaw, 2.5, [0.0, 0.0, 0.0, 0.7]);
-            canvas.obox(at, half, yaw, 2.0, fill);
+    let fleet = sim.is_fleet();
+
+    if fleet {
+        // Where robots slipped: dots that fade over SLIP_MARK_SECONDS, a ring where it began.
+        for m in &sim.slip_marks {
+            let age = sim.time - m.time;
+            if age > SLIP_MARK_SECONDS {
+                continue;
+            }
+            let fade = 1.0 - age / SLIP_MARK_SECONDS;
+            let at = view.at(m.x, m.y);
+            canvas.rect(at - Vec2::splat(1.6), Vec2::splat(3.2), [0.0, 0.0, 0.0, 0.5 * fade]);
+            canvas.rect(
+                at - Vec2::splat(1.2),
+                Vec2::splat(2.4),
+                with_alpha(rgb(1.0, 0.76, 0.22), 0.25 + 0.75 * fade),
+            );
+            if m.start {
+                circle(canvas, at, 4.5, 1.2, with_alpha(rgb(1.0, 0.76, 0.22), 0.3 + 0.7 * fade));
+            }
         }
-        let dir = Vec2::new(robot.yaw.cos(), -robot.yaw.sin());
-        let tip = at + dir * (half.x + 4.0);
-        let base = at + dir * (half.x - 1.0);
-        canvas.convex(&[tip, base + dir.perp() * 3.5, base - dir.perp() * 3.5], fill);
-    };
-    if sim.ghost_gap() > 0.1 {
-        marker(canvas, &sim.ghost.robot, [1.0, 1.0, 1.0, 1.0], true);
+        if let Some(traffic) = &sim.traffic {
+            let route = traffic.route(sim.selected);
+            let points: Vec<Vec2> = route.iter().map(|p| view.at(p.0, p.1)).collect();
+            canvas.polyline(&points, 1.2, [1.0, 0.55, 0.12, 0.8]);
+            let g = view.at(traffic.goal(sim.selected).0, traffic.goal(sim.selected).1);
+            circle(canvas, g, 4.0, 1.4, rgb(1.0, 0.55, 0.12));
+            canvas.rect(g - Vec2::splat(1.0), Vec2::splat(2.0), rgb(1.0, 0.55, 0.12));
+        }
+    } else {
+        trail(canvas, &view, &sim.ghost_path, 1.4, [1.0, 1.0, 1.0, 0.75]);
+        trail(canvas, &view, &sim.path, 2.0, rgb(1.0, 0.55, 0.12));
     }
-    marker(canvas, &sim.driver.robot, rgb(1.0, 0.55, 0.12), false);
+
+    let marker =
+        |canvas: &mut Canvas, robot: &fleet_sim::Robot, fill: Rgba, ring: bool, big: f32| {
+            let at = view.at(robot.x, robot.y);
+            let half = (Vec2::new(0.38, 0.30) * view.scale * big).max(Vec2::new(3.6, 2.8));
+            let half = if fleet { half } else { half.max(Vec2::new(6.0, 4.5)) };
+            let yaw = -robot.yaw;
+            if ring {
+                canvas.obox(at, half + Vec2::splat(1.5), yaw, 2.5, fill);
+                canvas.obox(at, half - Vec2::splat(0.5), yaw, 1.5, rgb(0.05, 0.06, 0.08));
+            } else {
+                canvas.obox(at, half + Vec2::splat(1.0), yaw, 2.5, [0.0, 0.0, 0.0, 0.7]);
+                canvas.obox(at, half, yaw, 2.0, fill);
+            }
+            let dir = Vec2::new(robot.yaw.cos(), -robot.yaw.sin());
+            let tip = at + dir * (half.x + 3.0);
+            let base = at + dir * (half.x - 1.0);
+            canvas.convex(&[tip, base + dir.perp() * 2.8, base - dir.perp() * 2.8], fill);
+        };
+    if let Some(ghost) = &sim.ghost
+        && sim.ghost_gap() > 0.1
+    {
+        marker(canvas, &ghost.robot, [1.0, 1.0, 1.0, 1.0], true, 1.0);
+    }
+    if fleet {
+        for i in 0..sim.robot_count() {
+            if i != sim.selected {
+                marker(canvas, sim.world.robot(i), status_color(sim.status(i)), false, 1.2);
+            }
+        }
+        let r = sim.robot();
+        let at = view.at(r.x, r.y);
+        circle(canvas, at, 8.5, 1.6, rgb(1.0, 0.55, 0.12));
+        marker(canvas, r, status_color(sim.status(sim.selected)), false, 1.2);
+        // Contacts of the last seconds: a short flash that grows and fades.
+        for e in &sim.hit_events {
+            let age = sim.time - e.time;
+            if !(0.0..FLASH_SECONDS).contains(&age) {
+                continue;
+            }
+            let t = age / FLASH_SECONDS;
+            let at = view.at(e.x, e.y);
+            let colour = with_alpha(rgb(1.0, 0.30, 0.26), 1.0 - t);
+            circle(canvas, at, 4.0 + 9.0 * t.sqrt(), 2.0, colour);
+            canvas.rect(at - Vec2::splat(1.5), Vec2::splat(3.0), colour);
+        }
+    } else {
+        marker(canvas, sim.robot(), rgb(1.0, 0.55, 0.12), false, 1.0);
+    }
+    let _ = SKID;
 }
