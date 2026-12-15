@@ -1,0 +1,16 @@
+DRSENS1: validation curve (c, speed m/s, incidents):
+    c=1.000  1.019   1.20%
+    c=0.900  1.037   1.28%
+    c=0.800  1.055   1.24%
+    c=0.700  1.070   1.44%
+    c=0.600  1.083   1.84%
+    c=0.500  1.093   2.04%
+    c=0.400  1.103   2.44%
+    c=0.300  1.113   2.84%
+    c=0.200  1.120   2.80%
+    c=0.100  1.125   3.48%
+    c=0.000  1.131   4.04%
+  chosen c = 1.000; 1% NOT reached: every point is above 1%
+VALIDATION DRSENS1 c=1.000 speed_at_1pct=1.0189
+  [381s]
+

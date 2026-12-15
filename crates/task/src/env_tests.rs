@@ -144,7 +144,8 @@ fn fresh_obs(slot: &mut Slot, i: usize) -> (Vec<f32>, Vec<f32>) {
     let (mut o, mut p) = (vec![0.0; OBS], vec![0.0; PRIVILEGED]);
     let c = slot.caution(i);
     let known = slot.grip_known;
-    observe(&slot.world, i, &mut slot.bots[i], c, known, &mut o, &mut p);
+    let extra = slot.extra;
+    observe(&slot.world, i, &mut slot.bots[i], c, known, extra, &mut o, &mut p);
     (o, p)
 }
 

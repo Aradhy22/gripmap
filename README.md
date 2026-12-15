@@ -7,19 +7,21 @@ much longer, so a robot that does not know where the floor is slippery has to dr
 everywhere. The question of this project: **can robots that share what they feel about the
 floor drive faster at the same safety?**
 
-Phases 1 to 3 of 6 are done (see `docs/PLAN.md`): a detailed simulated robot, many halls at
-once, a live warehouse viewer, and the first trained drivers. Mean speed when 1% of trips go wrong,
-in halls never seen before (`docs/results/phase3/RESULTS.md`):
+Phases 1 to 4 of 6 are done (see `docs/PLAN.md`): a detailed simulated robot, many halls at
+once, a live warehouse viewer, trained drivers, and a sensor that feels the floor through the wheels. Mean speed when 1% of trips go wrong,
+in halls never seen before (`docs/results/phase3/RESULTS.md`, `docs/results/phase4/RESULTS.md`):
 
 | Driver | Knows the floor ahead | Speed |
 |---|---|---|
 | Tuned rules | no | 0.87 m/s |
 | Learned policy | no | 0.89 m/s |
+| **Learned policy with a learned grip sensor** | **only what its own wheels feel** | **1.07 m/s** |
 | Tuned rules | yes, perfectly | 1.11 m/s |
 | Learned policy | yes, perfectly | 1.15 m/s |
 
-Perfect knowledge does not exist on a real robot. How much of this gap robots can close by
-feeling the floor themselves (phase 4) and by sharing it (phase 5) is still open.
+Perfect knowledge does not exist on a real robot. Feeling the floor closes about three quarters of
+the gap. What remains is mostly the first metre of a wet stretch, before anything can be felt:
+whether robots can close that by warning each other is phase 5.
 
 ## Run
 

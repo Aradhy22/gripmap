@@ -11,6 +11,7 @@
 
 use crate::config::Config;
 use crate::env::VecEnv;
+use crate::gru::{Gru, RecRef, with_rec_ws};
 use crate::mlp::{Mlp, with_buf, with_workspace};
 use crate::optim::Adam;
 use crate::policy::{OBS_CLIP, Policy};
@@ -19,9 +20,10 @@ use crate::stats::{Norm, RunningStat};
 use rayon::prelude::*;
 use std::time::Instant;
 
-const ENV_CHUNK: usize = 48;
-const UPD_CHUNK: usize = 128;
-const HALF_LN_2PI: f32 = 0.918_938_5;
+pub(crate) const ENV_CHUNK: usize = 48;
+pub(crate) const REC_ROBOTS: usize = 10;
+pub(crate) const UPD_CHUNK: usize = 128;
+pub(crate) const HALF_LN_2PI: f32 = 0.918_938_5;
 
 #[derive(Clone, Debug, Default)]
 pub struct LogRow {
@@ -72,30 +74,38 @@ impl LogRow {
 }
 
 pub(crate) struct Buffers {
-    xa: Vec<f32>,
-    xc: Vec<f32>,
-    u: Vec<f32>,
-    logp: Vec<f32>,
-    val: Vec<f32>,
-    rew: Vec<f32>,
+    pub(crate) xa: Vec<f32>,
+    pub(crate) xc: Vec<f32>,
+    pub(crate) u: Vec<f32>,
+    pub(crate) logp: Vec<f32>,
+    pub(crate) val: Vec<f32>,
+    pub(crate) rew: Vec<f32>,
     /// 0 running, 1 terminated, 2 truncated
-    flag: Vec<u8>,
-    boot: Vec<f32>,
-    adv: Vec<f32>,
-    tgt: Vec<f32>,
+    pub(crate) flag: Vec<u8>,
+    pub(crate) boot: Vec<f32>,
+    pub(crate) adv: Vec<f32>,
+    pub(crate) tgt: Vec<f32>,
+    /// Recurrent actor: replaced robot at each step (time-major) and states before the batch.
+    pub(crate) fresh: Vec<bool>,
+    pub(crate) h0: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Default)]
-struct ChunkOut {
-    pol: f64,
-    val: f64,
-    kl: f64,
-    clip: f64,
+pub(crate) struct ChunkOut {
+    pub(crate) pol: f64,
+    pub(crate) val: f64,
+    pub(crate) kl: f64,
+    pub(crate) clip: f64,
 }
 
 pub struct Trainer {
     pub cfg: Config,
+    /// The dense part of the actor; with `gru` it takes the input and the state together.
     pub actor: Mlp,
+    /// Recurrent actor (`Config::recurrent` > 0): a GRU in front of `actor`.
+    pub gru: Option<Gru>,
+    /// State of the GRU of every robot (before the current observation).
+    pub h: Vec<f32>,
     pub log_std: Vec<f32>,
     pub critic: Mlp,
     pub(crate) adam_a: Adam,
@@ -127,7 +137,9 @@ impl Trainer {
         let (n, od, pd, ad) = (env.len(), env.obs_size(), env.privileged_size(), env.action_size());
         let h = cfg.hidden;
         let mut rng = Rng::new(cfg.seed ^ 0x5EED);
-        let actor = Mlp::new(&[od, h, h, ad], 2f32.sqrt(), 0.01, &mut rng);
+        let hg = cfg.recurrent;
+        let gru = (hg > 0).then(|| Gru::new(od, hg, &mut rng));
+        let actor = Mlp::new(&[od + hg, h, h, ad], 2f32.sqrt(), 0.01, &mut rng);
         let critic = Mlp::new(&[od + pd, h, h, 1], 2f32.sqrt(), 1.0, &mut rng);
         let s = n * cfg.horizon;
         let buf = Buffers {
@@ -141,13 +153,22 @@ impl Trainer {
             boot: vec![0.0; s],
             adv: vec![0.0; s],
             tgt: vec![0.0; s],
+            fresh: vec![false; if hg > 0 { s } else { 0 }],
+            h0: vec![0.0; n * hg],
         };
         let mb = (s / cfg.minibatches).max(1);
-        let nch = mb.div_ceil(UPD_CHUNK);
+        let nch = if hg > 0 {
+            (n / cfg.minibatches).max(1).div_ceil(REC_ROBOTS)
+        } else {
+            mb.div_ceil(UPD_CHUNK)
+        };
+        let gn = gru.as_ref().map_or(0, |g| g.n());
         Trainer {
-            adam_a: Adam::new(actor.n_params() + ad),
+            adam_a: Adam::new(gn + actor.n_params() + ad),
             adam_c: Adam::new(critic.n_params()),
-            part_a: vec![0.0; nch * (actor.n_params() + ad)],
+            part_a: vec![0.0; nch * (gn + actor.n_params() + ad)],
+            h: vec![0.0; n * hg.max(1)],
+            gru,
             part_c: vec![0.0; nch * critic.n_params()],
             log_std: vec![cfg.init_log_std; ad],
             obs_stat: RunningStat::new(od),
@@ -203,6 +224,13 @@ impl Trainer {
         Policy { net: self.actor.clone(), mean: no.mean, std: no.std, clip: OBS_CLIP }
     }
 
+    /// The recurrent policy as it would be exported (None without a GRU).
+    pub fn rec_policy(&self) -> Option<fleet_task::model::GruPolicy> {
+        let g = self.gru.as_ref()?;
+        let (no, _) = self.norms();
+        Some(crate::sensor::export_parts(self.od, g, &self.actor, &no.mean, &no.std, None))
+    }
+
     /// A few steps with the initial policy, only to measure observation statistics.
     fn warmup<E: VecEnv>(&mut self, env: &mut E) {
         let (n, ad) = (self.n, self.ad);
@@ -230,6 +258,10 @@ impl Trainer {
         let (nobs, npriv) = self.norms();
         let seed = self.cfg.seed;
         let (gamma, rclip) = (self.cfg.gamma as f64, self.cfg.reward_clip);
+        let hg = self.cfg.recurrent;
+        if hg > 0 {
+            self.buf.h0.copy_from_slice(&self.h[..n * hg]);
+        }
         let mut pend_o = RunningStat::new(od);
         let mut pend_p = RunningStat::new(pd);
         let mut ret_vals: Vec<f64> = Vec::with_capacity(n * t_len);
@@ -242,9 +274,17 @@ impl Trainer {
             pend_p.update(env.privileged(), n);
             let step = self.rng_step;
             self.rng_step += 1;
+            let fresh_now: Vec<bool> = match env.fresh() {
+                Some(f) if hg > 0 => f.to_vec(),
+                _ => vec![false; n],
+            };
+            if hg > 0 {
+                self.buf.fresh[t * n..(t + 1) * n].copy_from_slice(&fresh_now);
+            }
             {
                 let (eo, ep) = (env.obs(), env.privileged());
                 let (actor, critic, log_std) = (&self.actor, &self.critic, &self.log_std);
+                let rec = self.gru.as_ref().map(|g| RecRef { od, gru: g, mlp: actor });
                 let b = &mut self.buf;
                 let r0 = t * n;
                 let chunks: Vec<_> = b.xa[r0 * od..(r0 + n) * od]
@@ -254,9 +294,10 @@ impl Trainer {
                     .zip(b.logp[r0..r0 + n].chunks_mut(ENV_CHUNK))
                     .zip(b.val[r0..r0 + n].chunks_mut(ENV_CHUNK))
                     .zip(self.actions.chunks_mut(ENV_CHUNK * ad))
+                    .zip(self.h.chunks_mut(ENV_CHUNK * hg.max(1)))
                     .enumerate()
                     .collect();
-                chunks.into_par_iter().for_each(|(ci, (((((xa, xc), u), lp), vv), act))| {
+                chunks.into_par_iter().for_each(|(ci, ((((((xa, xc), u), lp), vv), act), hs))| {
                     with_workspace(&actor.dims, ENV_CHUNK, |wa| {
                         with_workspace(&critic.dims, ENV_CHUNK, |wc| {
                             let m = lp.len();
@@ -272,20 +313,31 @@ impl Trainer {
                                     &mut xc[r * cd + od..(r + 1) * cd],
                                 );
                             }
-                            actor.forward(xa, m, wa);
                             critic.forward(xc, m, wc);
-                            let mu = wa.act.last().unwrap();
                             vv.copy_from_slice(&wc.act.last().unwrap()[..m]);
-                            for r in 0..m {
-                                let mut rng = Rng::stream(seed, step, (e0 + r) as u64);
-                                let mut l = 0.0;
-                                for a in 0..ad {
-                                    let uu = mu[r * ad + a] + log_std[a].exp() * rng.normal();
-                                    u[r * ad + a] = uu;
-                                    act[r * ad + a] = uu.tanh();
-                                    l += gauss_logp(uu, mu[r * ad + a], log_std[a]);
+                            let mut sample = |mu: &[f32]| {
+                                for r in 0..m {
+                                    let mut rng = Rng::stream(seed, step, (e0 + r) as u64);
+                                    let mut l = 0.0;
+                                    for a in 0..ad {
+                                        let uu = mu[r * ad + a] + log_std[a].exp() * rng.normal();
+                                        u[r * ad + a] = uu;
+                                        act[r * ad + a] = uu.tanh();
+                                        l += gauss_logp(uu, mu[r * ad + a], log_std[a]);
+                                    }
+                                    lp[r] = l;
                                 }
-                                lp[r] = l;
+                            };
+                            match rec {
+                                None => {
+                                    actor.forward(xa, m, wa);
+                                    sample(wa.act.last().unwrap());
+                                }
+                                Some(rn) => with_rec_ws(rn, ENV_CHUNK, |ws| {
+                                    rn.forward(xa, &fresh_now[e0..e0 + m], &hs[..m * hg], 1, m, ws);
+                                    hs[..m * hg].copy_from_slice(&ws.g.h[..m * hg]);
+                                    sample(ws.m.act.last().unwrap());
+                                }),
                             }
                         })
                     })
@@ -600,7 +652,8 @@ impl Trainer {
             / s as f64;
         let ev = if var_t > 1e-12 { 1.0 - var_e / var_t } else { f64::NAN };
         let lr_used = self.lr;
-        let (kl, vl, pl, cf, count, stopped) = self.update();
+        let (kl, vl, pl, cf, count, stopped) =
+            if self.cfg.recurrent > 0 { self.update_rec() } else { self.update() };
         let t2 = Instant::now();
         if self.cfg.adaptive_lr {
             if stopped || kl > 2.0 * self.cfg.target_kl as f64 {
@@ -639,13 +692,13 @@ impl Trainer {
 }
 
 #[inline]
-fn gauss_logp(u: f32, mu: f32, log_std: f32) -> f32 {
+pub(crate) fn gauss_logp(u: f32, mu: f32, log_std: f32) -> f32 {
     let z = (u - mu) / log_std.exp();
     -0.5 * z * z - log_std - HALF_LN_2PI
 }
 
 /// `out[j] = sum over chunks c (in order) of part[c*len + j]`.
-fn reduce(part: &[f32], len: usize, out: &mut [f32]) {
+pub(crate) fn reduce(part: &[f32], len: usize, out: &mut [f32]) {
     out.par_chunks_mut(1024).enumerate().for_each(|(bi, o)| {
         let j0 = bi * 1024;
         let m = o.len();

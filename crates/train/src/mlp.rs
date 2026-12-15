@@ -160,6 +160,31 @@ impl Mlp {
         dout: &[f32],
         grad: &mut [f32],
     ) {
+        self.backward_impl(x, n, ws, dout, grad, None);
+    }
+
+    /// Like `backward`, and also writes the gradient with respect to the input `x` (n x in).
+    pub fn backward_to_input(
+        &self,
+        x: &[f32],
+        n: usize,
+        ws: &mut Workspace,
+        dout: &[f32],
+        grad: &mut [f32],
+        dx: &mut [f32],
+    ) {
+        self.backward_impl(x, n, ws, dout, grad, Some(dx));
+    }
+
+    fn backward_impl(
+        &self,
+        x: &[f32],
+        n: usize,
+        ws: &mut Workspace,
+        dout: &[f32],
+        grad: &mut [f32],
+        dx: Option<&mut [f32]>,
+    ) {
         let nl = self.n_layers();
         let Workspace { act, d_a, d_b, tmp, .. } = ws;
         d_a[..dout.len()].copy_from_slice(dout);
@@ -187,6 +212,10 @@ impl Mlp {
                 gemm(&cur[..n * o], o, 1, w, i, &mut nxt[..n * i], i, n, o, i, false);
                 mul_tanh_grad(&mut nxt[..n * i], &act[l - 1][..n * i]);
                 std::mem::swap(&mut cur, &mut nxt);
+            } else if let Some(dx) = dx {
+                let w = &self.params[off..off + o * i];
+                gemm(&cur[..n * o], o, 1, w, i, &mut dx[..n * i], i, n, o, i, false);
+                return;
             }
         }
     }

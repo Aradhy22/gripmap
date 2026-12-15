@@ -27,6 +27,7 @@ fn main() {
     }
     let (n, seed) = (cfg.envs, cfg.seed);
     let result = match cfg.env.as_str() {
+        "task" if cfg.driver == "dsens" => sensed_run(&cfg),
         "task" => match TaskVec::for_driver(
             &cfg.driver,
             n,
@@ -52,4 +53,43 @@ fn main() {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
+}
+
+/// Driver D-sensor: C with the frozen grip sensor in front.
+fn sensed_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
+    use fleet_task::model::{Fusion, Model, SENSOR_FEATURES, SensedPolicy, SensorNet};
+    use fleet_task::{Extra, OBS};
+    use fleet_train::sensed_env::SensedVec;
+    let sensor = SensorNet::from_bytes(&std::fs::read(&cfg.sensor).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let prior: Vec<f32> = std::fs::read_to_string(format!("{}.prior", cfg.sensor))
+        .map_err(|e| e.to_string())?
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let fusion = Fusion { kappa: cfg.kappa, prior: [prior[0], prior[1], prior[2], prior[3]] };
+    let threads = if cfg.threads > 0 {
+        cfg.threads
+    } else {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    };
+    let inner = TaskVec::for_driver_with(
+        "dsens",
+        cfg.envs,
+        cfg.seed,
+        threads,
+        Extra { window: sensor.window(), ..Extra::default() },
+    )?;
+    // The actor is filled in at export; this one only has the right size.
+    let actor = fleet_task::policy::Policy {
+        obs: OBS + SENSOR_FEATURES,
+        activation: fleet_task::policy::Activation::Tanh,
+        mean: vec![0.0; OBS + SENSOR_FEATURES],
+        std: vec![1.0; OBS + SENSOR_FEATURES],
+        normalise: false,
+        layers: vec![],
+    };
+    let _ = Model::Sensed;
+    let mut env = SensedVec::new(inner, SensedPolicy { sensor, fusion, actor, rec: None });
+    run(cfg, &mut env)
 }

@@ -97,6 +97,11 @@ impl Trainer {
         w.f64s(&self.ret_acc);
         w.f32s(&self.ep_ret);
         w.bytes(&env.snapshot().unwrap_or_default());
+        // A recurrent actor: the GRU and the states of the robots.
+        if let Some(g) = &self.gru {
+            w.f32s(&g.params);
+            w.f32s(&self.h);
+        }
         w.0
     }
 
@@ -144,6 +149,15 @@ impl Trainer {
         let snap = r.bytes()?;
         if !snap.is_empty() {
             env.restore(&snap)?;
+        }
+        if let Some(g) = self.gru.as_mut() {
+            let (p, h) = (r.f32s()?, r.f32s()?);
+            if p.len() != g.params.len() || h.len() != self.h.len() {
+                return Err("checkpoint does not match the recurrent network".into());
+            }
+            g.params = p;
+            g.sync();
+            self.h = h;
         }
         Ok(())
     }

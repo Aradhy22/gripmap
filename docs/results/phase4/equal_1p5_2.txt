@@ -1,0 +1,12 @@
+EQUAL C1 at1.5%: speed=0.9456 c=0.711 inc=1.47% at2.0%: speed=0.9777 c=0.608 inc=2.04%
+EQUAL C2 at1.5%: speed=0.9462 c=0.727 inc=1.54% at2.0%: speed=0.9594 c=0.701 inc=2.04%
+EQUAL C3 at1.5%: speed=0.9408 c=0.826 inc=1.51% at2.0%: speed=0.9792 c=0.712 inc=2.00%
+EQUAL F1 at1.5%: speed=1.1432 c=0.000 inc=0.48% at2.0%: speed=1.1432 c=0.000 inc=0.48%
+EQUAL F2 at1.5%: speed=1.1537 c=0.000 inc=0.40% at2.0%: speed=1.1537 c=0.000 inc=0.40%
+EQUAL F3 at1.5%: speed=1.1421 c=0.000 inc=0.28% at2.0%: speed=1.1421 c=0.000 inc=0.28%
+EQUAL H1 at1.5%: speed=1.1213 c=0.190 inc=1.53% at2.0%: speed=1.1329 c=0.000 inc=1.76%
+EQUAL R1 at1.5%: speed=0.9120 c=0.900 inc=1.52% at2.0%: speed=0.9886 c=0.702 inc=2.08%
+EQUAL HR1 at1.5%: speed=1.1346 c=0.000 inc=1.20% at2.0%: speed=1.1346 c=0.000 inc=1.20%
+EQUAL DSX1 at1.5%: speed=1.1061 c=0.198 inc=1.40% at2.0%: speed=1.1101 c=0.092 inc=1.94%
+EQUAL DSX2 at1.5%: speed=1.0863 c=0.372 inc=1.44% at2.0%: speed=1.1036 c=0.206 inc=2.00%
+EQUAL DSX3 at1.5%: speed=1.0900 c=0.462 inc=1.49% at2.0%: speed=1.1011 c=0.357 inc=2.03%

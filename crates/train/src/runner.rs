@@ -68,7 +68,14 @@ pub fn run_with<E: VecEnv>(
         tr.save_checkpoint(env, &cfg.checkpoint).map_err(|e| e.to_string())?;
     }
     if !cfg.export.is_empty() {
-        tr.policy().save(&cfg.export).map_err(|e| e.to_string())?;
+        match (tr.rec_policy(), env.export_policy(&tr.policy())) {
+            (Some(g), _) => {
+                let bytes = env.export_rec_policy(&g).unwrap_or_else(|| g.to_bytes());
+                std::fs::write(&cfg.export, bytes).map_err(|e| e.to_string())?
+            }
+            (None, Some(bytes)) => std::fs::write(&cfg.export, bytes).map_err(|e| e.to_string())?,
+            (None, None) => tr.policy().save(&cfg.export).map_err(|e| e.to_string())?,
+        }
     }
     Ok(tr)
 }

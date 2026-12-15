@@ -32,6 +32,7 @@
 //! [`PRIVILEGED`], [`ACTIONS`] and the [`Driver`] trait.
 
 pub mod env;
+pub mod model;
 pub mod mop;
 pub mod policy;
 pub mod route;

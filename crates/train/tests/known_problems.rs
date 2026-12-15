@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop)]
 //! PPO on problems with known answers. Release mode only (`cargo test --release`).
 
 use fleet_train::config::Config;
@@ -112,4 +113,122 @@ fn pointmass_with_hidden_friction() {
 #[cfg_attr(debug_assertions, ignore = "slow: run with --release")]
 fn pointmass_with_visible_friction() {
     check_pointmass(true);
+}
+
+/// A problem that needs memory across trips: every robot has a hidden sign that is shown
+/// only in the very first observation of its life (a new robot is drawn every 60 steps, and
+/// a trip lasts 5 steps); the reward is +1 for an action of that sign, -1 otherwise. A policy
+/// without memory gets 0 on average; a recurrent one that clears its state for replaced robots
+/// and keeps it across trips gets close to 1.
+struct Recall {
+    n: usize,
+    sign: Vec<f32>,
+    age: Vec<u32>,
+    obs: Vec<f32>,
+    privv: Vec<f32>,
+    rew: Vec<f32>,
+    done: Vec<bool>,
+    trunc: Vec<bool>,
+    fresh: Vec<bool>,
+    rng: fleet_train::rng::Rng,
+}
+
+impl Recall {
+    fn new(n: usize, seed: u64) -> Self {
+        let mut e = Recall {
+            n,
+            sign: vec![1.0; n],
+            age: vec![0; n],
+            obs: vec![0.0; 2 * n],
+            privv: vec![0.0; n],
+            rew: vec![0.0; n],
+            done: vec![false; n],
+            trunc: vec![false; n],
+            fresh: vec![true; n],
+            rng: fleet_train::rng::Rng::new(seed),
+        };
+        for i in 0..n {
+            e.replace(i);
+        }
+        e
+    }
+    fn replace(&mut self, i: usize) {
+        self.sign[i] = if self.rng.uniform() < 0.5 { -1.0 } else { 1.0 };
+        self.age[i] = 0;
+        self.fresh[i] = true;
+        self.obs[2 * i] = self.sign[i];
+        self.obs[2 * i + 1] = 1.0;
+        self.privv[i] = self.sign[i];
+    }
+}
+
+impl fleet_train::env::VecEnv for Recall {
+    fn len(&self) -> usize {
+        self.n
+    }
+    fn obs_size(&self) -> usize {
+        2
+    }
+    fn privileged_size(&self) -> usize {
+        1
+    }
+    fn action_size(&self) -> usize {
+        1
+    }
+    fn obs(&self) -> &[f32] {
+        &self.obs
+    }
+    fn privileged(&self) -> &[f32] {
+        &self.privv
+    }
+    fn step(&mut self, a: &[f32]) {
+        self.fresh.fill(false);
+        for i in 0..self.n {
+            self.rew[i] = if a[i] * self.sign[i] > 0.0 { 1.0 } else { -1.0 };
+            self.age[i] += 1;
+            self.done[i] = self.age[i].is_multiple_of(5);
+            self.obs[2 * i] = 0.0;
+            if self.age[i] >= 60 {
+                self.replace(i);
+            }
+        }
+    }
+    fn rewards(&self) -> &[f32] {
+        &self.rew
+    }
+    fn done(&self) -> &[bool] {
+        &self.done
+    }
+    fn truncated(&self) -> &[bool] {
+        &self.trunc
+    }
+    fn final_obs(&self, i: usize) -> &[f32] {
+        &self.obs[2 * i..2 * i + 2]
+    }
+    fn final_privileged(&self, i: usize) -> &[f32] {
+        &self.privv[i..i + 1]
+    }
+    fn fresh(&self) -> Option<&[bool]> {
+        Some(&self.fresh)
+    }
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "slow: run with --release")]
+fn recurrent_policy_remembers_across_trips_and_plain_one_cannot() {
+    let mut results = vec![];
+    for recurrent in [0usize, 8] {
+        let c = Config { recurrent, horizon: 32, hidden: 32, ..cfg(1_500_000, 256, 1) };
+        let mut env = Recall::new(256, 1);
+        let mut tr = fleet_train::ppo::Trainer::new(c.clone(), &env);
+        let mut last = f64::NAN;
+        while tr.steps < c.steps {
+            let row = tr.iterate(&mut env);
+            last = row.mean_return;
+        }
+        println!("recall: recurrent {recurrent}: mean return per trip (5 steps, best 5) {last:.2}");
+        results.push(last);
+    }
+    assert!(results[0] < 1.0, "a policy without memory should not solve it: {}", results[0]);
+    assert!(results[1] > 4.0, "the recurrent policy should remember: {}", results[1]);
 }

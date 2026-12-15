@@ -52,7 +52,60 @@ pub mod o {
     /// 1 while a protective stop is active (the driver's actions are ignored).
     pub const STOP: usize = 67;
 }
+/// Width of one row of `obs()` for the default observation and for the one with the true
+/// grip ahead. Options of phase 4 append values after it, see [`Extra`].
 pub const OBS: usize = 68;
+
+/// Extra observation options (phase 4). All off: the observation is exactly the one of
+/// phase 3 (`OBS` values), also with `grip_known`.
+///
+/// The extra values follow the 68 of the base row, in this order:
+/// * `here`: 1 value, the true grip of soft rubber under the robot now (mean over the four
+///   wheels), 2 mu - 1. (Driver H.)
+/// * `robot`: 4 values, the robot's own properties: effective tyre grip factor on dry floor
+///   and on wet floor (tyre type times wear), payload mass / 40 kg, command delay / 100 ms.
+///   (Driver R; both: HR.)
+/// * `window`: the last `window` sensor readings before the current one (oldest first), 13
+///   numbers each (motion 3, wheels 4, currents 4, previous action 2, as in the base row
+///   at `o::MOTION..o::MOTION + 13`). Cleared when the robot is replaced, not at the end of
+///   a trip. (Driver D-window.)
+///
+/// Measurement noise (default 0 = the phase 3 observation, whose currents and wheel speeds
+/// are exact): `current_noise` is the standard deviation in A added to every motor current
+/// reading, `wheel_noise` the relative noise of every wheel speed reading (white, per reading).
+/// Noise changes the values in `o::WHEELS` and `o::CURRENT`, and so the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Extra {
+    pub here: bool,
+    pub robot: bool,
+    pub window: usize,
+    pub current_noise: f32,
+    pub wheel_noise: f32,
+}
+
+/// Readings per step in the window.
+pub const WINDOW_FEATURES: usize = 13;
+/// Values of the robot's own properties.
+pub const ROBOT_FEATURES: usize = 4;
+
+impl Extra {
+    pub fn width(self) -> usize {
+        OBS + self.here as usize
+            + if self.robot { ROBOT_FEATURES } else { 0 }
+            + self.window * WINDOW_FEATURES
+    }
+    /// Offsets of the parts inside a row (None if not present).
+    pub fn here_at(self) -> Option<usize> {
+        self.here.then_some(OBS)
+    }
+    pub fn robot_at(self) -> Option<usize> {
+        self.robot.then_some(OBS + self.here as usize)
+    }
+    pub fn window_at(self) -> Option<usize> {
+        (self.window > 0)
+            .then_some(OBS + self.here as usize + if self.robot { ROBOT_FEATURES } else { 0 })
+    }
+}
 
 /// Layout of one row of `privileged()`, for the critic only.
 pub mod p {
@@ -225,6 +278,8 @@ pub struct TaskConfig {
     pub first_world: usize,
     /// Whether the true grip ahead is in the observation (for F).
     pub grip_known: bool,
+    /// Extra observation options (all off by default).
+    pub extra: Extra,
     /// `false`: one dry concrete floor and nominal robots (for driver B).
     pub varied: bool,
     /// Threads for stepping the worlds; 0 or 1: the calling thread.
@@ -254,6 +309,7 @@ impl Default for TaskConfig {
             base_seed: 0,
             first_world: 0,
             grip_known: false,
+            extra: Extra::default(),
             varied: true,
             threads: 1,
             mop_active: DEFAULT_MOP_ACTIVE,
@@ -410,6 +466,9 @@ struct Bot {
     v_odom: f32,
     vy_odom: f32,
     gyro: f32,
+    /// Ring of the last `window` readings (oldest at `hist_head`), see [`Extra::window`].
+    hist: Vec<f32>,
+    hist_head: usize,
 }
 
 /// A world with its robots, its planner and its mopping.
@@ -424,6 +483,10 @@ struct Slot {
     index: usize,
     seed: u64,
     grip_known: bool,
+    extra: Extra,
+    width: usize,
+    /// Robots replaced in the last step (their `obs` row is the first of a new robot).
+    fresh: Vec<bool>,
     smoothing: (usize, usize),
     min_route: f32,
     goal_slick: f32,
@@ -528,6 +591,8 @@ impl Slot {
                     v_odom: 0.0,
                     vy_odom: 0.0,
                     gyro: 0.0,
+                    hist: vec![0.0; cfg.extra.window * WINDOW_FEATURES],
+                    hist_head: 0,
                 }
             })
             .collect();
@@ -541,15 +606,18 @@ impl Slot {
             index: w,
             seed,
             grip_known: cfg.grip_known,
+            extra: cfg.extra,
+            width: cfg.extra.width(),
+            fresh: vec![true; n],
             smoothing: cfg.smoothing,
             min_route: cfg.min_route,
             goal_slick: cfg.goal_slick,
             sharp: cfg.sharp_corners,
             fixed: None,
             trips: Vec::with_capacity(n),
-            obs: vec![0.0; n * OBS],
+            obs: vec![0.0; n * cfg.extra.width()],
             privileged: vec![0.0; n * PRIVILEGED],
-            final_obs: vec![0.0; n * OBS],
+            final_obs: vec![0.0; n * cfg.extra.width()],
             final_privileged: vec![0.0; n * PRIVILEGED],
             rewards: vec![0.0; n],
             done: vec![false; n],
@@ -749,6 +817,11 @@ impl Slot {
         let pose = self.world.hall().random_free_pose(&mut self.bots[i].rng, 0.25);
         let r = self.world.robot_mut(i);
         (r.x, r.y, r.yaw) = pose;
+        // A new robot has no memory.
+        self.fresh[i] = true;
+        let bot = &mut self.bots[i];
+        bot.hist.fill(0.0);
+        bot.hist_head = 0;
     }
 
     /// Every trip starts with the robot's own charge and cold motors.
@@ -767,6 +840,7 @@ impl Slot {
         self.trips.clear();
         self.done.fill(false);
         self.truncated.fill(false);
+        self.fresh.fill(false);
         let now = self.world.time();
         self.mops.advance(now, &self.hall, &mut self.planner, self.world.floor_mut());
         for i in 0..n {
@@ -799,6 +873,16 @@ impl Slot {
     }
 
     fn finish(&mut self, i: usize) {
+        if self.extra.window > 0 {
+            // The readings the driver saw at the start of this step join the window.
+            let w = self.width;
+            let bot = &mut self.bots[i];
+            let k = self.extra.window;
+            let f = &self.obs[i * w + o::MOTION..i * w + o::MOTION + WINDOW_FEATURES];
+            let at = bot.hist_head * WINDOW_FEATURES;
+            bot.hist[at..at + WINDOW_FEATURES].copy_from_slice(f);
+            bot.hist_head = (bot.hist_head + 1) % k;
+        }
         let now = self.world.time();
         let (at, s, lat, he) = {
             let b = &self.bots[i];
@@ -917,13 +1001,15 @@ impl Slot {
         } else {
             (&mut self.obs, &mut self.privileged)
         };
+        let w = self.width;
         observe(
             &self.world,
             i,
             &mut self.bots[i],
             c,
             known,
-            &mut obs[i * OBS..(i + 1) * OBS],
+            self.extra,
+            &mut obs[i * w..(i + 1) * w],
             &mut pv[i * PRIVILEGED..(i + 1) * PRIVILEGED],
         );
     }
@@ -931,7 +1017,7 @@ impl Slot {
     fn set_caution(&mut self, c: Option<f32>) {
         self.fixed = c;
         for i in 0..self.bots.len() {
-            self.obs[i * OBS + o::CAUTION] = 2.0 * self.caution(i) - 1.0;
+            self.obs[i * self.width + o::CAUTION] = 2.0 * self.caution(i) - 1.0;
         }
     }
 }
@@ -1043,27 +1129,46 @@ fn grip_at(world: &World, i: usize, x: f32, y: f32, t: f32) -> f32 {
     world.spec(i).params.tyre.grip(&world.floor().contact(x, y, t))
 }
 
-/// Mean grip under the four wheels, and their greatest wetness.
-fn under_robot(world: &World, i: usize) -> (f32, f32) {
+/// Mean grip under the four wheels, their greatest wetness, and the mean grip of soft rubber
+/// there.
+fn under_robot(world: &World, i: usize) -> (f32, f32, f32) {
     let t = world.time() as f32;
     let r = world.robot(i);
     let tyre = &world.spec(i).params.tyre;
-    let (mut g, mut w) = (0.0, 0.0f32);
+    let (mut g, mut w, mut soft) = (0.0, 0.0f32, 0.0);
     for k in 0..4 {
         let q = r.wheel_world(k);
         let c = world.floor().contact(q.0, q.1, t);
         g += 0.25 * tyre.grip(&c);
+        soft += 0.25 * c.mu();
         w = w.max(c.wetness);
     }
-    (g, w)
+    (g, w, soft)
 }
 
+/// What is true about robot `i` now, for labels and for statistics.
+#[derive(Clone, Copy, Debug)]
+pub struct Truth {
+    /// Grip of soft rubber under the robot (mean over the four wheels), and greatest wetness.
+    pub grip_soft: f32,
+    pub wetness: f32,
+    /// Grip of the robot's own tyres there.
+    pub grip_own: f32,
+    /// Effective tyre grip factor of the robot on dry and on wet floor (type times wear).
+    pub tyre_dry: f32,
+    pub tyre_wet: f32,
+    pub payload: f32,
+    pub delay_steps: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn observe(
     world: &World,
     i: usize,
     bot: &mut Bot,
     caution: f32,
     grip_known: bool,
+    extra: Extra,
     o: &mut [f32],
     pv: &mut [f32],
 ) {
@@ -1108,6 +1213,14 @@ fn observe(
         o[o::WHEELS + k] = (r.motors[k].speed * rw / 1.5).clamp(-2.0, 2.0);
         o[o::CURRENT + k] = (r.motors[k].current / 10.0).clamp(-2.0, 2.0);
     }
+    if extra.current_noise > 0.0 || extra.wheel_noise > 0.0 {
+        for k in 0..4 {
+            let (nw, nc) = (bot.noise.gaussian(), bot.noise.gaussian());
+            o[o::WHEELS + k] = (o[o::WHEELS + k] * (1.0 + extra.wheel_noise * nw)).clamp(-2.0, 2.0);
+            o[o::CURRENT + k] =
+                (o[o::CURRENT + k] + extra.current_noise / 10.0 * nc).clamp(-2.0, 2.0);
+        }
+    }
     o[o::PREV] = bot.action[0];
     o[o::PREV + 1] = bot.action[1];
     o[o::CAUTION] = 2.0 * caution - 1.0;
@@ -1123,7 +1236,7 @@ fn observe(
     pv[p::DELAY] = spec.delay_steps as f32 / 100.0;
     pv[p::STATIC] = (pr.tyre.static_ratio - 1.1) / 0.1;
     pv[p::BATTERY] = r.battery.soc as f32;
-    let (g, w) = under_robot(world, i);
+    let (g, w, soft) = under_robot(world, i);
     pv[p::GRIP_HERE] = (2.0 * g - 1.0).clamp(-1.0, 1.0);
     pv[p::WET_HERE] = w;
     pv[p::VELOCITY] = vx / 1.5;
@@ -1133,6 +1246,24 @@ fn observe(
     pv[p::DRYING] = world.floor().drying_time / 600.0;
     pv[p::NEXT_STOP] =
         bot.stops.get(bot.ps_next).map_or(1.0, |at| ((at - bot.s) / 10.0).clamp(0.0, 1.0));
+    // Options of phase 4.
+    if let Some(at) = extra.here_at() {
+        o[at] = (2.0 * soft - 1.0).clamp(-1.0, 1.0);
+    }
+    if let Some(at) = extra.robot_at() {
+        o[at] = pr.tyre.dry * pr.tyre.wear;
+        o[at + 1] = pr.tyre.wet * pr.tyre.wear;
+        o[at + 2] = pr.payload.mass / 40.0;
+        o[at + 3] = spec.delay_steps as f32 / 100.0;
+    }
+    if let Some(at) = extra.window_at() {
+        let k = extra.window;
+        for j in 0..k {
+            let src = ((bot.hist_head + j) % k) * WINDOW_FEATURES;
+            o[at + j * WINDOW_FEATURES..at + (j + 1) * WINDOW_FEATURES]
+                .copy_from_slice(&bot.hist[src..src + WINDOW_FEATURES]);
+        }
+    }
 }
 
 // --- the environment ----------------------------------------------------------------------
@@ -1141,6 +1272,7 @@ pub struct TaskEnv {
     config: TaskConfig,
     slots: Vec<Slot>,
     per_world: usize,
+    width: usize,
     obs: Vec<f32>,
     privileged: Vec<f32>,
     final_obs: Vec<f32>,
@@ -1148,6 +1280,7 @@ pub struct TaskEnv {
     rewards: Vec<f32>,
     done: Vec<bool>,
     truncated: Vec<bool>,
+    fresh: Vec<bool>,
     trips: Vec<Trip>,
     fixed: Option<f32>,
     #[cfg(feature = "parallel")]
@@ -1172,16 +1305,19 @@ impl TaskEnv {
         let slots: Vec<Slot> = (0..n).map(|w| Slot::new(&config, w)).collect();
         let per_world = config.robots_per_world;
         let len = n * per_world;
+        let width = config.extra.width();
         let mut env = Self {
             slots,
             per_world,
-            obs: vec![0.0; len * OBS],
+            width,
+            obs: vec![0.0; len * width],
             privileged: vec![0.0; len * PRIVILEGED],
-            final_obs: vec![0.0; len * OBS],
+            final_obs: vec![0.0; len * width],
             final_privileged: vec![0.0; len * PRIVILEGED],
             rewards: vec![0.0; len],
             done: vec![false; len],
             truncated: vec![false; len],
+            fresh: vec![true; len],
             trips: Vec::with_capacity(len),
             fixed: None,
             #[cfg(feature = "parallel")]
@@ -1213,9 +1349,38 @@ impl TaskEnv {
         self.per_world
     }
 
-    /// Observations, `len() * OBS`, one row per robot.
+    /// Width of one row of `obs()`: `OBS` unless extra options are on.
+    pub fn obs_size(&self) -> usize {
+        self.width
+    }
+
+    /// Observations, `len() * obs_size()`, one row per robot.
     pub fn obs(&self) -> &[f32] {
         &self.obs
+    }
+
+    /// Robots whose current row of `obs()` is the first of a new robot: at the start, and
+    /// after an incident (the robot is replaced, its memory is cleared). Not set at the end
+    /// of a trip without an incident.
+    pub fn fresh(&self) -> &[bool] {
+        &self.fresh
+    }
+
+    /// What is true about robot `i` now.
+    pub fn truth(&self, i: usize) -> Truth {
+        let (w, k) = (i / self.per_world, i % self.per_world);
+        let world = &self.slots[w].world;
+        let (g, wet, soft) = under_robot(world, k);
+        let pr = &world.spec(k).params;
+        Truth {
+            grip_soft: soft,
+            wetness: wet,
+            grip_own: g,
+            tyre_dry: pr.tyre.dry * pr.tyre.wear,
+            tyre_wet: pr.tyre.wet * pr.tyre.wear,
+            payload: pr.payload.mass,
+            delay_steps: world.spec(k).delay_steps,
+        }
     }
 
     /// What only the critic may see, `len() * PRIVILEGED`.
@@ -1242,7 +1407,7 @@ impl TaskEnv {
 
     /// The observation at the end of the trip of robot `i`; valid where `done()[i]`.
     pub fn final_obs(&self, i: usize) -> &[f32] {
-        &self.final_obs[i * OBS..(i + 1) * OBS]
+        &self.final_obs[i * self.width..(i + 1) * self.width]
     }
 
     pub fn final_privileged(&self, i: usize) -> &[f32] {
@@ -1263,7 +1428,8 @@ impl TaskEnv {
         for (w, s) in self.slots.iter().enumerate() {
             let n = self.per_world;
             for i in 0..n {
-                self.obs[(w * n + i) * OBS + o::CAUTION] = s.obs[i * OBS + o::CAUTION];
+                self.obs[(w * n + i) * self.width + o::CAUTION] =
+                    s.obs[i * self.width + o::CAUTION];
             }
         }
     }
@@ -1347,9 +1513,11 @@ impl TaskEnv {
 
     fn gather(&mut self) {
         let n = self.per_world;
+        let width = self.width;
         self.trips.clear();
         for (w, s) in self.slots.iter().enumerate() {
-            self.obs[w * n * OBS..(w + 1) * n * OBS].copy_from_slice(&s.obs);
+            self.fresh[w * n..(w + 1) * n].copy_from_slice(&s.fresh);
+            self.obs[w * n * width..(w + 1) * n * width].copy_from_slice(&s.obs);
             self.privileged[w * n * PRIVILEGED..(w + 1) * n * PRIVILEGED]
                 .copy_from_slice(&s.privileged);
             self.rewards[w * n..(w + 1) * n].copy_from_slice(&s.rewards);
@@ -1358,8 +1526,8 @@ impl TaskEnv {
             for (k, &d) in s.done.iter().enumerate() {
                 if d {
                     let i = w * n + k;
-                    self.final_obs[i * OBS..(i + 1) * OBS]
-                        .copy_from_slice(&s.final_obs[k * OBS..(k + 1) * OBS]);
+                    self.final_obs[i * width..(i + 1) * width]
+                        .copy_from_slice(&s.final_obs[k * width..(k + 1) * width]);
                     self.final_privileged[i * PRIVILEGED..(i + 1) * PRIVILEGED]
                         .copy_from_slice(&s.final_privileged[k * PRIVILEGED..(k + 1) * PRIVILEGED]);
                 }

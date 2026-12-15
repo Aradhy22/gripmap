@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop)]
 //! Reproducibility, resume, export: the machinery around the learning.
 
 use fleet_train::config::Config;
@@ -198,4 +199,235 @@ fn task_crate_reads_the_exported_policy() {
         }
     }
     assert!(worst < 1e-5, "task crate reader differs by {worst}");
+}
+
+fn rec_cfg() -> Config {
+    Config {
+        seed: 4,
+        horizon: 8,
+        minibatches: 4,
+        epochs: 2,
+        recurrent: 6,
+        hidden: 16,
+        ..Config::default()
+    }
+}
+
+fn train_rec(
+    cfg: &Config,
+    iters: usize,
+    threads: usize,
+) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    use fleet_train::task_env::TaskVec;
+    let mut env = TaskVec::for_driver("c", 40, 3, threads).unwrap();
+    let mut tr = Trainer::new(cfg.clone(), &env);
+    for _ in 0..iters {
+        tr.iterate(&mut env);
+    }
+    (
+        tr.gru.as_ref().unwrap().params.clone(),
+        tr.actor.params.clone(),
+        tr.critic.params.clone(),
+        tr.h.clone(),
+    )
+}
+
+#[test]
+fn recurrent_run_is_the_same_for_any_thread_count() {
+    let cfg = rec_cfg();
+    let a = train_rec(&cfg, 3, 1);
+    assert_eq!(a, train_rec(&cfg, 3, 1));
+    for threads in [1usize, 3] {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        assert_eq!(a, pool.install(|| train_rec(&cfg, 3, threads)), "{threads} threads");
+    }
+    assert!(a.3.iter().any(|&x| x != 0.0), "the states were never used");
+}
+
+#[test]
+fn recurrent_checkpoint_resumes_exactly() {
+    // (The task environment cannot snapshot itself; the point mass can.)
+    let cfg = Config {
+        seed: 5,
+        horizon: 16,
+        minibatches: 4,
+        epochs: 2,
+        recurrent: 6,
+        hidden: 16,
+        ..Config::default()
+    };
+    let state = |tr: &Trainer| {
+        (
+            tr.gru.as_ref().unwrap().params.clone(),
+            tr.actor.params.clone(),
+            tr.critic.params.clone(),
+            tr.h.clone(),
+        )
+    };
+    let mut env = PointMass::<false>::make(200, 5);
+    let mut tr = Trainer::new(cfg.clone(), &env);
+    for _ in 0..4 {
+        tr.iterate(&mut env);
+    }
+    let straight = state(&tr);
+    let mut env = PointMass::<false>::make(200, 5);
+    let mut tr = Trainer::new(cfg.clone(), &env);
+    for _ in 0..2 {
+        tr.iterate(&mut env);
+    }
+    let bytes = tr.checkpoint_bytes(&env);
+    let mut env2 = PointMass::<false>::make(200, 999);
+    let mut tr2 = Trainer::new(cfg, &env2);
+    tr2.restore_bytes(&mut env2, &bytes).unwrap();
+    for _ in 0..2 {
+        tr2.iterate(&mut env2);
+    }
+    assert_eq!(straight, state(&tr2));
+    assert!(straight.3.iter().any(|&x| x != 0.0));
+}
+
+/// The recurrent policy file is read by the task crate and acts like the training network,
+/// also with the memory carried over steps and cleared for replaced robots.
+#[test]
+fn task_crate_reads_the_exported_recurrent_policy() {
+    use fleet_task::model::{Model, Scratch};
+    use fleet_train::gru::{RecRef, with_rec_ws};
+    use fleet_train::task_env::TaskVec;
+    let mut env = TaskVec::for_driver("c", 20, 3, 1).unwrap();
+    let mut tr = Trainer::new(rec_cfg(), &env);
+    for _ in 0..3 {
+        tr.iterate(&mut env);
+    }
+    let g = tr.rec_policy().unwrap();
+    let Model::Gru(theirs) = Model::from_bytes(&g.to_bytes()).unwrap() else { panic!() };
+    assert_eq!(theirs, g);
+    let n = 20;
+    let (mean, std) = (g.mean.clone(), g.std.clone());
+    let mut mine_h = vec![0.0f32; n * 6];
+    let mut their_h = vec![vec![0.0f32; 6]; n];
+    let mut sc = Scratch::default();
+    let mut worst = 0.0f32;
+    let mut cleared = 0;
+    let od = fleet_task::OBS;
+    for step in 0..60 {
+        let fresh: Vec<bool> = env.fresh().unwrap().to_vec();
+        let obs: Vec<f32> = env.obs().to_vec();
+        let x: Vec<f32> = (0..n * od)
+            .map(|k| ((obs[k] - mean[k % od]) / std[k % od]).clamp(-10.0, 10.0))
+            .collect();
+        let rn = RecRef { od, gru: tr.gru.as_ref().unwrap(), mlp: &tr.actor };
+        let mu: Vec<f32> = with_rec_ws(rn, n, |ws| {
+            rn.forward(&x, &fresh, &mine_h, 1, n, ws);
+            mine_h.copy_from_slice(&ws.g.h[..n * 6]);
+            ws.m.act.last().unwrap()[..n * 2].to_vec()
+        });
+        for i in 0..n {
+            if fresh[i] {
+                their_h[i].fill(0.0);
+                cleared += (step > 0) as usize;
+            }
+            let mut out = [0.0f32; 2];
+            theirs.step(&mut their_h[i], &obs[i * od..(i + 1) * od], &mut out, &mut sc);
+            for k in 0..2 {
+                worst = worst.max((out[k] - mu[i * 2 + k].tanh()).abs());
+            }
+        }
+        // drive with big random-ish actions so that robots crash and are replaced
+        let acts: Vec<f32> = (0..n * 2).map(|k| if k % 2 == 0 { 1.0 } else { 0.9 }).collect();
+        env.step(&acts);
+    }
+    assert!(worst < 1e-4, "task crate reader differs by {worst}");
+    assert!(cleared > 0, "no robot was replaced in the test");
+}
+
+/// Driver D-sensor: what the learner sees (`SensedVec`) and what the exported driver computes
+/// when scoring (`SensedDriver`) are the same, for a window sensor with fusion and for a GRU
+/// sensor, through replaced robots.
+#[test]
+fn sensed_training_environment_matches_the_exported_driver() {
+    use fleet_task::model::*;
+    use fleet_task::policy::{Activation, Layer, Policy as TaskPolicy};
+    use fleet_task::{ACTIONS, Extra, OBS, TaskConfig, TaskEnv};
+    use fleet_train::sensed_env::SensedVec;
+    use fleet_train::task_env::TaskVec;
+    use std::cell::RefCell;
+    let rng = RefCell::new(Rng::new(2));
+    let layer = |i: usize, o: usize| Layer {
+        inputs: i,
+        outputs: o,
+        weights: (0..i * o).map(|_| rng.borrow_mut().range(-0.2, 0.2)).collect(),
+        bias: (0..o).map(|_| rng.borrow_mut().range(-0.1, 0.1)).collect(),
+    };
+    let mlp = |obs: usize, hidden: usize, out: usize| TaskPolicy {
+        obs,
+        activation: Activation::Tanh,
+        mean: vec![0.0; obs],
+        std: vec![1.0; obs],
+        normalise: false,
+        layers: vec![layer(obs, hidden), layer(hidden, out)],
+    };
+    let win = SensorNet::Window(mlp(OBS + 3 * 13, 10, SENSOR_OUT));
+    let hid = 5;
+    let gru = SensorNet::Gru(GruPolicy {
+        obs: OBS,
+        hid,
+        normalise: false,
+        mean: vec![0.0; OBS],
+        std: vec![1.0; OBS],
+        wx: (0..3 * hid * OBS).map(|k| 0.05 * ((k * 7 % 13) as f32 - 6.0) / 6.0).collect(),
+        bx: vec![0.1; 3 * hid],
+        wh: (0..3 * hid * hid).map(|k| 0.2 * ((k * 5 % 11) as f32 - 5.0) / 5.0).collect(),
+        bh: vec![0.0; 3 * hid],
+        activation: Activation::Tanh,
+        layers: vec![layer(OBS + hid, 8), layer(8, SENSOR_OUT)],
+        squash: false,
+    });
+    for (sensor, kappa) in [(win, 0.2f32), (gru, 0.0)] {
+        let sp = SensedPolicy {
+            sensor,
+            fusion: Fusion { kappa, prior: [-0.2, 0.15, -0.3, 0.2] },
+            actor: mlp(OBS + SENSOR_FEATURES, 12, ACTIONS),
+            rec: None,
+        };
+        let window = sp.sensor.window();
+        let extra = Extra { window, ..Extra::default() };
+        let mut learner =
+            SensedVec::new(TaskVec::for_driver_with("dsens", 30, 7, 1, extra).unwrap(), sp.clone());
+        let mut scoring = TaskEnv::new(TaskConfig {
+            worlds: 3,
+            robots_per_world: 10,
+            base_seed: 7,
+            extra,
+            ..TaskConfig::default()
+        });
+        let mut driver = Model::Sensed(sp.clone()).driver(1);
+        let mut acts = vec![0.0f32; 30 * ACTIONS];
+        let (mut worst, mut replaced) = (0.0f32, 0);
+        for step in 0..200 {
+            driver.act(&scoring, &mut acts);
+            // the learner's actor on its observation
+            for i in 0..30 {
+                let mut out = [0.0f32; 2];
+                sp.actor.act(
+                    &learner.obs()[i * (OBS + SENSOR_FEATURES)..(i + 1) * (OBS + SENSOR_FEATURES)],
+                    &mut out,
+                    &mut [vec![], vec![]],
+                );
+                for k in 0..2 {
+                    worst = worst.max((out[k] - acts[i * 2 + k]).abs());
+                }
+            }
+            // faster than the actor says now and then, so that some robots crash
+            let drive: Vec<f32> = acts
+                .iter()
+                .enumerate()
+                .map(|(k, a)| if step > 20 && k % 6 < 2 { 1.0 } else { *a })
+                .collect();
+            learner.step(&drive);
+            scoring.step(&drive);
+            replaced += scoring.fresh().iter().filter(|&&f| f).count();
+        }
+        assert!(worst < 1e-4, "kappa {kappa}: differ by {worst}");
+        assert!(replaced > 0, "no robot was replaced");
+    }
 }

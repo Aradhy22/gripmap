@@ -1,0 +1,48 @@
+DSX1: validation curve (c, speed m/s, incidents):
+    c=1.000  0.986   0.44%
+    c=0.900  1.012   0.44%
+    c=0.800  1.033   0.68%
+    c=0.700  1.051   0.72%
+    c=0.600  1.067   0.88%
+    c=0.594  1.065   1.00%
+    c=0.587  1.066   0.95%
+    c=0.581  1.067   0.89%
+    c=0.575  1.068   1.05%
+    c=0.550  1.071   1.03%
+    c=0.525  1.074   1.04%
+    c=0.500  1.080   1.28%
+    c=0.400  1.092   1.24%
+    c=0.300  1.100   1.64%
+    c=0.200  1.108   2.12%
+    c=0.100  1.113   1.92%
+    c=0.000  1.119   2.36%
+  chosen c = 0.577; 1% crossed on validation
+  c=0: speed 1.117 incidents 2.54% | slick-crossing trips: speed 1.074 inc 5.36% | others: speed 1.154 inc 0.07% | classes start/corner/goal/touch/time/stop/other [0.0002, 0.0030, 0.0033, 0.0007, 0.0002, 0.0178, 0.0002]
+  c=0.5: speed 1.077 incidents 1.15% | slick-crossing trips: speed 1.027 inc 2.42% | others: speed 1.120 inc 0.06% | classes start/corner/goal/touch/time/stop/other [0.0000, 0.0013, 0.0015, 0.0005, 0.0001, 0.0081, 0.0000]
+  c=1: speed 0.983 incidents 0.33% | slick-crossing trips: speed 0.919 inc 0.67% | others: speed 1.038 inc 0.04% | classes start/corner/goal/touch/time/stop/other [0.0000, 0.0004, 0.0005, 0.0000, 0.0002, 0.0021, 0.0001]
+  [1349s]
+
+C1: validation curve (c, speed m/s, incidents):
+    c=1.000  0.843   0.44%
+    c=0.900  0.881   0.64%
+    c=0.800  0.918   0.76%
+    c=0.775  0.927   0.92%
+    c=0.769  0.930   1.02%
+    c=0.762  0.932   1.04%
+    c=0.756  0.934   1.04%
+    c=0.750  0.937   1.14%
+    c=0.725  0.945   1.04%
+    c=0.700  0.951   1.16%
+    c=0.600  0.984   1.52%
+    c=0.500  1.011   2.08%
+    c=0.400  1.034   2.84%
+    c=0.300  1.054   2.92%
+    c=0.200  1.070   3.72%
+    c=0.100  1.084   4.51%
+    c=0.000  1.095   4.76%
+  chosen c = 0.770; 1% crossed on validation
+  c=0: speed 1.093 incidents 4.49% | slick-crossing trips: speed 1.062 inc 9.41% | others: speed 1.119 inc 0.19% | classes start/corner/goal/touch/time/stop/other [0.0001, 0.0035, 0.0047, 0.0008, 0.0001, 0.0356, 0.0001]
+  c=0.5: speed 1.012 incidents 2.19% | slick-crossing trips: speed 0.987 inc 4.55% | others: speed 1.034 inc 0.06% | classes start/corner/goal/touch/time/stop/other [0.0000, 0.0013, 0.0017, 0.0002, 0.0001, 0.0184, 0.0002]
+  c=1: speed 0.845 incidents 0.63% | slick-crossing trips: speed 0.827 inc 1.33% | others: speed 0.860 inc 0.00% | classes start/corner/goal/touch/time/stop/other [0.0000, 0.0007, 0.0015, 0.0002, 0.0002, 0.0037, 0.0000]
+  [1014s]
+

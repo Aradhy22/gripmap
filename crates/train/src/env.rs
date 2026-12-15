@@ -30,6 +30,20 @@ pub trait VecEnv {
     fn final_obs(&self, i: usize) -> &[f32];
     fn final_privileged(&self, i: usize) -> &[f32];
 
+    /// Optional: `true` where the current observation is the first of a new robot, so that
+    /// recurrent memory must be cleared before it is used. Without it memory is never cleared.
+    fn fresh(&self) -> Option<&[bool]> {
+        None
+    }
+    /// Optional: the file to export for this policy, if it is more than the plain policy
+    /// (the sensor in front of it, for example).
+    fn export_policy(&self, _actor: &crate::policy::Policy) -> Option<Vec<u8>> {
+        None
+    }
+    /// As `export_policy`, for a recurrent actor.
+    fn export_rec_policy(&self, _actor: &fleet_task::model::GruPolicy) -> Option<Vec<u8>> {
+        None
+    }
     /// Optional, for the log: `true` where the trip that ended in the last step ended
     /// in an incident.
     fn incidents(&self) -> Option<&[bool]> {

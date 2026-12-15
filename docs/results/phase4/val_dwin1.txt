@@ -1,0 +1,16 @@
+DWIN1: validation curve (c, speed m/s, incidents):
+    c=1.000  0.876   1.52%
+    c=0.900  0.917   1.68%
+    c=0.800  0.950   1.44%
+    c=0.700  0.979   2.36%
+    c=0.600  1.003   2.64%
+    c=0.500  1.023   3.04%
+    c=0.400  1.037   3.40%
+    c=0.300  1.048   4.08%
+    c=0.200  1.055   4.76%
+    c=0.100  1.063   4.96%
+    c=0.000  1.071   5.20%
+  chosen c = 1.000; 1% NOT reached: every point is above 1%
+VALIDATION DWIN1 c=1.000 speed_at_1pct=0.8759
+  [371s]
+

@@ -1,0 +1,56 @@
+validation drives: 400 robots x 6000 steps; constant guess ln g = -0.368 (g = 0.692), sd 0.318
+tyre factor ln (dry, wet): prior mean -0.253 -0.319; sd of robots on this set 0.166 0.275
+
+=== W3 (kappa 0, window 20) [54s]
+floor grip (soft rubber), all rows:
+  all                n  2400000  rmse ln g 0.219 (const 0.318)  mae g 0.109 (const 0.150)  mean sigma 0.200  z-sd 1.02  in 1s 67%  in 2s 96%  nll -1.13 (const -0.65)
+  slick floor (<0.3) n    71308  rmse ln g 0.557 (const 1.136)  mae g 0.140 (const 0.458)  mean sigma 0.327  z-sd 1.85  in 1s 45%  in 2s 76%  nll 0.55 (const 5.25)
+  not slick          n  2328692  rmse ln g 0.199 (const 0.254)  mae g 0.108 (const 0.140)  mean sigma 0.196  z-sd 0.99  in 1s 68%  in 2s 97%  nll -1.19 (const -0.83)
+by situation, not slick floor | slick floor:
+  steady straight    n  1172831  rmse ln g 0.211 (const 0.241)  mae g 0.117 (const 0.138)  mean sigma 0.210  z-sd 0.98  in 1s 69%  in 2s 97%  nll -1.12 (const -0.86)
+  steady straight (slick) n    16694  rmse ln g 0.844 (const 1.185)  mae g 0.268 (const 0.466)  mean sigma 0.366  z-sd 2.80  in 1s 18%  in 2s 46%  nll 2.87 (const 5.81)
+  turning            n   252605  rmse ln g 0.177 (const 0.253)  mae g 0.094 (const 0.138)  mean sigma 0.174  z-sd 0.99  in 1s 67%  in 2s 97%  nll -1.31 (const -0.83)
+  turning (slick)    n     6919  rmse ln g 0.566 (const 1.165)  mae g 0.146 (const 0.463)  mean sigma 0.395  z-sd 1.63  in 1s 38%  in 2s 80%  nll 0.36 (const 5.57)
+  accelerating       n   480263  rmse ln g 0.183 (const 0.258)  mae g 0.098 (const 0.141)  mean sigma 0.179  z-sd 0.99  in 1s 67%  in 2s 97%  nll -1.28 (const -0.82)
+  accelerating (slick) n    17282  rmse ln g 0.444 (const 1.104)  mae g 0.108 (const 0.453)  mean sigma 0.323  z-sd 1.54  in 1s 51%  in 2s 84%  nll 0.02 (const 4.89)
+  braking            n   239690  rmse ln g 0.201 (const 0.247)  mae g 0.109 (const 0.138)  mean sigma 0.198  z-sd 0.99  in 1s 67%  in 2s 97%  nll -1.18 (const -0.84)
+  braking (slick)    n     5206  rmse ln g 0.650 (const 1.143)  mae g 0.189 (const 0.460)  mean sigma 0.391  z-sd 2.00  in 1s 34%  in 2s 69%  nll 1.03 (const 5.33)
+  protective stop    n   119773  rmse ln g 0.192 (const 0.349)  mae g 0.089 (const 0.173)  mean sigma 0.181  z-sd 1.02  in 1s 67%  in 2s 96%  nll -1.24 (const -0.54)
+  protective stop (slick) n    22759  rmse ln g 0.295 (const 1.115)  mae g 0.061 (const 0.454)  mean sigma 0.269  z-sd 1.11  in 1s 65%  in 2s 93%  nll -0.72 (const 5.00)
+  at rest            n    63530  rmse ln g 0.188 (const 0.277)  mae g 0.098 (const 0.146)  mean sigma 0.181  z-sd 1.01  in 1s 66%  in 2s 96%  nll -1.25 (const -0.77)
+  at rest (slick)    n     2448  rmse ln g 0.410 (const 1.127)  mae g 0.097 (const 0.457)  mean sigma 0.302  z-sd 1.49  in 1s 52%  in 2s 84%  nll -0.12 (const 5.14)
+reliability: predicted sigma deciles -> mean sigma, rms error
+    decile 0: sigma 0.115  rms error 0.108
+    decile 1: sigma 0.136  rms error 0.135
+    decile 2: sigma 0.151  rms error 0.152
+    decile 3: sigma 0.165  rms error 0.167
+    decile 4: sigma 0.181  rms error 0.187
+    decile 5: sigma 0.198  rms error 0.208
+    decile 6: sigma 0.217  rms error 0.227
+    decile 7: sigma 0.238  rms error 0.250
+    decile 8: sigma 0.264  rms error 0.279
+    decile 9: sigma 0.339  rms error 0.355
+probability of slick floor (output 7): reliability, and by situation
+    p in [0.00, 0.01): rows  1895347, mean predicted 0.002, actually slick 0.002
+    p in [0.01, 0.05): rows   333129, mean predicted 0.020, actually slick 0.025
+    p in [0.05, 0.20): rows    82317, mean predicted 0.101, actually slick 0.136
+    p in [0.20, 0.50): rows    40954, mean predicted 0.328, actually slick 0.344
+    p in [0.50, 0.80): rows    27072, mean predicted 0.652, actually slick 0.608
+    p in [0.80, 1.00): rows    21181, mean predicted 0.899, actually slick 0.856
+    steady straight  slick share 0.014, mean p 0.013; slick rows with p > 0.5: 24%; other rows with p > 0.5: 0.16%
+    turning          slick share 0.027, mean p 0.023; slick rows with p > 0.5: 42%; other rows with p > 0.5: 0.43%
+    accelerating     slick share 0.035, mean p 0.033; slick rows with p > 0.5: 50%; other rows with p > 0.5: 0.77%
+    braking          slick share 0.021, mean p 0.021; slick rows with p > 0.5: 36%; other rows with p > 0.5: 0.43%
+    protective stop  slick share 0.160, mean p 0.156; slick rows with p > 0.5: 70%; other rows with p > 0.5: 4.00%
+    at rest          slick share 0.037, mean p 0.046; slick rows with p > 0.5: 52%; other rows with p > 0.5: 1.79%
+slick stretches entered: 752; noticed (estimate < 0.35) before leaving: 77%; delay s (25/50/75%): 0.1 0.4 0.8; distance m: 0.14 0.41 0.84; within 1 s: 67%; false alarms on rows with grip > 0.5: 0.10%
+own tyre factor (ln) vs completed trips of a life: rmse dry | wet (prior guess) | mean sigma dry | wet | in 1 sigma %
+     0 trips (n  702): 0.168 | 0.283  (0.179 | 0.300)  sigma 0.169 | 0.281  in 1 sigma 60%
+     1 trips (n  660): 0.160 | 0.264  (0.179 | 0.298)  sigma 0.151 | 0.246  in 1 sigma 60%
+     2 trips (n  638): 0.156 | 0.258  (0.178 | 0.297)  sigma 0.150 | 0.244  in 1 sigma 62%
+     3 trips (n  611): 0.159 | 0.262  (0.177 | 0.294)  sigma 0.151 | 0.246  in 1 sigma 62%
+     5 trips (n  570): 0.158 | 0.260  (0.175 | 0.290)  sigma 0.150 | 0.243  in 1 sigma 63%
+     8 trips (n  494): 0.152 | 0.252  (0.169 | 0.280)  sigma 0.151 | 0.245  in 1 sigma 65%
+    12 trips (n  432): 0.148 | 0.246  (0.165 | 0.274)  sigma 0.150 | 0.244  in 1 sigma 66%
+    16 trips (n  383): 0.147 | 0.245  (0.161 | 0.268)  sigma 0.149 | 0.242  in 1 sigma 63%
+    20 trips (n  337): 0.144 | 0.239  (0.158 | 0.263)  sigma 0.148 | 0.240  in 1 sigma 65%

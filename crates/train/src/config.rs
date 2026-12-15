@@ -48,6 +48,8 @@ config! {
     minibatches: usize = 16,
     /// Hidden units of both layers.
     hidden: usize = 128,
+    /// Size of the GRU in front of the actor (0 = none: driver C; > 0: driver D-recurrent).
+    recurrent: usize = 0,
     gamma: f32 = 0.99,
     lambda: f32 = 0.95,
     /// Actor learning rate (start value; adapts when `adaptive_lr`, which tested worse).
@@ -80,8 +82,12 @@ config! {
     env: String = "task".to_string(),
     /// Number of robots (task: ten per world).
     envs: usize = 2560,
-    /// Driver for the task environment (b, c, f ...).
+    /// Driver for the task environment (b, c, f, h, r, hr, dwin, dsens ...).
     driver: String = "c".to_string(),
+    /// Driver D-sensor: the grip sensor file (with `SENSOR.prior` beside it) and the weight
+    /// of the fusion of the tyre estimate over time (0 = none, for a GRU sensor).
+    sensor: String = "".to_string(),
+    kappa: f32 = 0.0,
     /// CSV log file ("" = none).
     log: String = "".to_string(),
     /// Checkpoint file ("" = none) and how often (iterations).

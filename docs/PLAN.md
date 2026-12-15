@@ -57,7 +57,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 | 1 (done) | Robot FR-1, friction patches, warehouse viewer | Physics tests pass; robot visibly leaves the dry path on a wet floor |
 | 2 (done) | Many halls at once, collisions, randomised robots, traffic, fleet view (`FLEET.md`) | Speed measured (691 000 robot steps/s); results identical for any thread count |
 | 3 (done) | Mopped-floor task with protective stops, tuned rules, PPO, policies B, C, F (`TASK.md`, `results/phase3/RESULTS.md`) | At 1%: A 0.87, C 0.89, F0 1.11, F 1.15 m/s |
-| 4 | Memory: can a robot feel the floor and its own tyres? Driver D, grip sensor (`MEMORY.md`) | D scored next to C and F; accuracy of the grip sensor |
+| 4 (done) | Memory: can a robot feel the floor? Driver D, grip sensor (`MEMORY.md`, `results/phase4/RESULTS.md`) | At 1%: D 1.07 m/s (C 0.89, F 1.15) |
 | 5 | Shared grip map | E beats D on the main score, also on a robot's first visit to a patch |
 | 6 | Cleaning task, benchmark, release | One command reproduces the results table |
 

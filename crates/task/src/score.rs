@@ -3,7 +3,7 @@
 //! setting for 5% is found by interpolation there, and the score is measured with that
 //! setting on test worlds, with intervals by bootstrap over worlds.
 
-use crate::env::{ACTIONS, Driver, Incident, TaskConfig, TaskEnv, Trip};
+use crate::env::{ACTIONS, Driver, Extra, Incident, TaskConfig, TaskEnv, Trip};
 use crate::rules::{BlindRules, Params, SeeingRules};
 use fleet_sim::rng::Rng;
 
@@ -21,6 +21,10 @@ pub trait Family: Sync {
     }
     /// Whether the observation holds the grip ahead.
     fn grip_known(&self) -> bool;
+    /// Extra observation options the driver needs (none by default).
+    fn extra(&self) -> Extra {
+        Extra::default()
+    }
     /// Range searched for the knob, and whether it is scaled geometrically.
     fn knob_range(&self) -> (f32, f32);
     fn log_knob(&self) -> bool {
@@ -176,6 +180,7 @@ fn evaluate(
 ) -> (Summary, Vec<Trip>) {
     let mut cfg = cfg.clone();
     cfg.grip_known = family.grip_known();
+    cfg.extra = family.extra();
     let mut driver = family.driver(knob);
     let trips = run(&cfg, driver.as_mut(), family.caution(knob), min_trips);
     (summarize(&trips), trips)

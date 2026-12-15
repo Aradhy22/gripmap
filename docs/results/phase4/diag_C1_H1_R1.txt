@@ -1,0 +1,63 @@
+
+=== C1 (c = 0.77), 640 robots x 6000 steps, 20706 trips
+1. slick stretches (clean entries and exits): 5653
+   speed m/s: 3-2 s before 0.903, 2-1 s before 0.928, 1-0 s before 1.031 | on the stretch 0.732 (without protective-stop time 0.831) | 3 s after 0.883
+2. by the robot's own wet tyre factor (thirds: < 0.60, < 0.85, above):
+   third 0 (213 robots, 6922 trips): speed 0.930, incidents 2.02%, trips crossing slick: speed 0.917
+   third 1 (213 robots, 6877 trips): speed 0.928, incidents 0.76%, trips crossing slick: speed 0.905
+   third 2 (214 robots, 6907 trips): speed 0.926, incidents 0.23%, trips crossing slick: speed 0.897
+3. by the number of the trip in the robot's life:
+   trips  1-  5: n   4051, speed 0.927, incidents 1.33%, slick-crossing trips speed 0.906 (n 2021)
+   trips  6- 10: n   3653, speed 0.926, incidents 1.20%, slick-crossing trips speed 0.905 (n 1821)
+   trips 11- 20: n   6396, speed 0.930, incidents 0.94%, slick-crossing trips speed 0.912 (n 3068)
+   trips 21-999: n   6606, speed 0.928, incidents 0.76%, slick-crossing trips speed 0.904 (n 3115)
+5. protective stops (16337): where in a slick stretch (distance driven since entering it):
+   within the first metre    2435 stops (15%), failed 2.55%
+   later in the stretch      1934 stops (12%), failed 4.29%
+   not on a stretch         11968 stops (73%), failed 0.01%
+4. straight free stretches (speed > 0.4 m/s, no protective stop): braking events = deceleration over 1 m/s2 for a step
+   dry, trips 1-5  rows   330246: braking events 3.42% of steps, mean |change of speed action| 0.0543, mean |steering correction| 0.740
+   dry, trips 21+  rows   543568: braking events 3.47% of steps, mean |change of speed action| 0.0539, mean |steering correction| 0.736
+   slick           rows    65432: braking events 1.76% of steps, mean |change of speed action| 0.0585, mean |steering correction| 0.722
+
+=== H1 (c = 0.395), 640 robots x 6000 steps, 24754 trips
+1. slick stretches (clean entries and exits): 6348
+   speed m/s: 3-2 s before 1.093, 2-1 s before 1.121, 1-0 s before 1.249 | on the stretch 0.743 (without protective-stop time 0.850) | 3 s after 1.061
+2. by the robot's own wet tyre factor (thirds: < 0.60, < 0.85, above):
+   third 0 (213 robots, 8257 trips): speed 1.113, incidents 2.17%, trips crossing slick: speed 1.083
+   third 1 (213 robots, 8255 trips): speed 1.115, incidents 0.59%, trips crossing slick: speed 1.070
+   third 2 (214 robots, 8242 trips): speed 1.117, incidents 0.18%, trips crossing slick: speed 1.057
+3. by the number of the trip in the robot's life:
+   trips  1-  5: n   4218, speed 1.111, incidents 1.49%, slick-crossing trips speed 1.069 (n 2122)
+   trips  6- 10: n   3785, speed 1.111, incidents 1.35%, slick-crossing trips speed 1.072 (n 1861)
+   trips 11- 20: n   6692, speed 1.116, incidents 0.85%, slick-crossing trips speed 1.074 (n 3215)
+   trips 21-999: n  10059, speed 1.117, incidents 0.72%, slick-crossing trips speed 1.070 (n 4629)
+5. protective stops (19339): where in a slick stretch (distance driven since entering it):
+   within the first metre    2798 stops (14%), failed 4.22%
+   later in the stretch      2278 stops (12%), failed 2.46%
+   not on a stretch         14263 stops (74%), failed 0.00%
+4. straight free stretches (speed > 0.4 m/s, no protective stop): braking events = deceleration over 1 m/s2 for a step
+   dry, trips 1-5  rows   290048: braking events 0.50% of steps, mean |change of speed action| 0.0151, mean |steering correction| 0.715
+   dry, trips 21+  rows   702591: braking events 0.46% of steps, mean |change of speed action| 0.0151, mean |steering correction| 0.715
+   slick           rows    74087: braking events 4.37% of steps, mean |change of speed action| 0.0629, mean |steering correction| 0.709
+
+=== R1 (c = 0.8), 640 robots x 6000 steps, 20733 trips
+1. slick stretches (clean entries and exits): 5565
+   speed m/s: 3-2 s before 0.887, 2-1 s before 0.905, 1-0 s before 1.014 | on the stretch 0.739 (without protective-stop time 0.840) | 3 s after 0.863
+2. by the robot's own wet tyre factor (thirds: < 0.60, < 0.85, above):
+   third 0 (213 robots, 5913 trips): speed 0.798, incidents 1.15%, trips crossing slick: speed 0.789
+   third 1 (213 robots, 7069 trips): speed 0.950, incidents 1.24%, trips crossing slick: speed 0.930
+   third 2 (214 robots, 7751 trips): speed 1.039, incidents 0.99%, trips crossing slick: speed 1.001
+3. by the number of the trip in the robot's life:
+   trips  1-  5: n   4127, speed 0.930, incidents 1.57%, slick-crossing trips speed 0.892 (n 2024)
+   trips  6- 10: n   3724, speed 0.929, incidents 0.94%, slick-crossing trips speed 0.896 (n 1843)
+   trips 11- 20: n   6503, speed 0.934, incidents 1.20%, slick-crossing trips speed 0.900 (n 3150)
+   trips 21-999: n   6379, speed 0.959, incidents 0.86%, slick-crossing trips speed 0.926 (n 2933)
+5. protective stops (16353): where in a slick stretch (distance driven since entering it):
+   within the first metre    2434 stops (15%), failed 3.74%
+   later in the stretch      1869 stops (11%), failed 4.23%
+   not on a stretch         12050 stops (74%), failed 0.02%
+4. straight free stretches (speed > 0.4 m/s, no protective stop): braking events = deceleration over 1 m/s2 for a step
+   dry, trips 1-5  rows   336398: braking events 2.78% of steps, mean |change of speed action| 0.0566, mean |steering correction| 0.769
+   dry, trips 21+  rows   511286: braking events 2.35% of steps, mean |change of speed action| 0.0525, mean |steering correction| 0.759
+   slick           rows    63941: braking events 2.29% of steps, mean |change of speed action| 0.0644, mean |steering correction| 0.768

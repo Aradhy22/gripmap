@@ -6,7 +6,7 @@
 //!
 //! A policy file is in the format of `policy.rs`; `:known` gives it the true grip ahead (F).
 
-use fleet_task::policy::{Policy, PolicyFamily};
+use fleet_task::policy::PolicyFamily;
 use fleet_task::rules::{A_PARAMS, F0_PARAMS};
 use fleet_task::score::*;
 use fleet_task::*;
@@ -39,11 +39,13 @@ fn main() {
                 let (name, file) = spec.split_once('=').expect("NAME=FILE[:known]");
                 let (file, known) =
                     file.strip_suffix(":known").map_or((file, false), |f| (f, true));
-                let policy = Policy::load(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+                let policy =
+                    fleet_task::model::Model::load(file).unwrap_or_else(|e| panic!("{file}: {e}"));
                 families.push(Box::new(PolicyFamily {
                     name: name.into(),
                     policy,
                     grip_known: known,
+                    extra: Default::default(),
                     threads,
                 }));
             }

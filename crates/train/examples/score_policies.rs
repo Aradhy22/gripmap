@@ -6,19 +6,35 @@
 //!     score_policies [--probe] [--trips N] [--test-trips N] [--threads T] NAME=FILE[:known] ...
 //!
 //! `--probe` uses validation worlds only (what the policy does at c = 0, 0.5, 1).
-use fleet_task::policy::{Policy, PolicyDriver, PolicyFamily};
+use fleet_task::model::Model;
+use fleet_task::policy::PolicyFamily;
 use fleet_task::score::*;
 use fleet_task::*;
 
 fn main() {
     let (mut trips, mut n_test, mut threads, mut probe) =
         (10_000usize, 20_000usize, 16usize, false);
+    let mut validation_only = false;
+    let (mut cur_noise, mut wheel_noise) = (0.0f32, 0.0f32);
+    // Only the speeds at equal test incidents of 1.5% and 2% (nothing else).
+    let mut equal_only = false;
     let mut fams: Vec<PolicyFamily> = vec![];
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--probe" => probe = true,
+            // Only the validation curve and its speed at 1% (nothing on test worlds).
+            "--validation-only" => validation_only = true,
+            "--equal-only" => equal_only = true,
+            "--cur-noise" => {
+                cur_noise = args[i + 1].parse().unwrap();
+                i += 1;
+            }
+            "--wheel-noise" => {
+                wheel_noise = args[i + 1].parse().unwrap();
+                i += 1;
+            }
             "--trips" => {
                 trips = args[i + 1].parse().unwrap();
                 i += 1;
@@ -33,13 +49,37 @@ fn main() {
             }
             spec => {
                 let (name, file) = spec.split_once('=').expect("NAME=FILE[:known]");
-                let (file, known) =
-                    file.strip_suffix(":known").map_or((file, false), |f| (f, true));
-                let policy = Policy::load(file).unwrap_or_else(|e| panic!("{file}: {e}"));
-                fams.push(PolicyFamily { name: name.into(), policy, grip_known: known, threads });
+                // Suffix: `:known` (grip ahead), `:here`, `:robot`, `:hr` (phase 4, step 1),
+                // `:win` (window of the last 2 s).
+                let (file, option) = match file.rsplit_once(':') {
+                    Some((f, o)) => (f, o),
+                    None => (file, ""),
+                };
+                let mut extra = Extra::default();
+                let known = option == "known";
+                match option {
+                    "here" => extra.here = true,
+                    "robot" => extra.robot = true,
+                    "hr" => (extra.here, extra.robot) = (true, true),
+                    "win" => extra.window = 20,
+                    "" | "known" => {}
+                    other => panic!("unknown option :{other}"),
+                }
+                let policy = Model::load(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+                fams.push(PolicyFamily {
+                    name: name.into(),
+                    policy,
+                    grip_known: known,
+                    extra,
+                    threads,
+                });
             }
         }
         i += 1;
+    }
+    for f in fams.iter_mut() {
+        f.extra.current_noise = cur_noise;
+        f.extra.wheel_noise = wheel_noise;
     }
     let mut validation = TaskConfig::validation(64, 10);
     validation.threads = threads;
@@ -49,6 +89,20 @@ fn main() {
     harder.threads = threads;
     for fam in &fams {
         let t0 = std::time::Instant::now();
+        if equal_only {
+            let mut line = format!("EQUAL {}", fam.name());
+            for target in [0.015f32, 0.02] {
+                let (speed, knob, inc) = speed_at_equal(fam, &test_cfg, target, n_test / 2);
+                line += &format!(
+                    " at{:.1}%: speed={speed:.4} c={:.3} inc={:.2}%",
+                    100.0 * target,
+                    1.0 - knob,
+                    100.0 * inc
+                );
+            }
+            println!("{line}");
+            continue;
+        }
         let (points, knob, bracketed) = find_setting(fam, &validation, trips);
         println!("{}: validation curve (c, speed m/s, incidents):", fam.name());
         for p in &points {
@@ -71,12 +125,21 @@ fn main() {
                 "NEVER CROSSED: fastest point at or below 1% is used"
             }
         );
-        if probe {
+        if validation_only {
+            let (_, speed_at_1, _) = interpolate(fam, &points);
+            println!(
+                "VALIDATION {} c={:.3} speed_at_1pct={:.4}",
+                fam.name(),
+                1.0 - knob,
+                speed_at_1
+            );
+        } else if probe {
             for &c in &[0.0f32, 0.5, 1.0] {
                 let mut cfg = validation.clone();
                 cfg.grip_known = fam.grip_known;
-                let mut d = PolicyDriver::new(fam.policy.clone(), threads);
-                let t = run(&cfg, &mut d, Some(c), trips);
+                cfg.extra = fam.extra();
+                let mut d = fam.policy.driver(threads);
+                let t = run(&cfg, d.as_mut(), Some(c), trips);
                 let s = summarize(&t);
                 let (mut ss, mut sn, mut ns, mut nn) = (0.0f64, 0.0f64, 0usize, 0usize);
                 for x in &t {
