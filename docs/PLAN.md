@@ -56,7 +56,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 |---|---|---|
 | 1 (done) | Robot FR-1, friction patches, warehouse viewer | Physics tests pass; robot visibly leaves the dry path on a wet floor |
 | 2 (done) | Many halls at once, collisions, randomised robots, traffic, fleet view (`FLEET.md`) | Speed measured (691 000 robot steps/s); results identical for any thread count |
-| 3 | The mopped-floor task, best rules without learning, PPO, first policies (`TASK.md`) | Scores of A, F0, C and F on unseen floors |
+| 3 (done) | Mopped-floor task with protective stops, tuned rules, PPO, policies B, C, F (`TASK.md`, `results/phase3/RESULTS.md`) | At 1%: A 0.87, C 0.89, F0 1.11, F 1.15 m/s |
 | 4 | Training on varied floors and robots | Beats A on the main score on unseen floors |
 | 5 | Shared grip map | E beats D on the main score, also on a robot's first visit to a patch |
 | 6 | Cleaning task, benchmark, release | One command reproduces the results table |

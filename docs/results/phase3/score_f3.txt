@@ -1,0 +1,17 @@
+F3: validation curve (c, speed m/s, incidents):
+    c=1.000  1.126   0.16%
+    c=0.900  1.128   0.12%
+    c=0.800  1.130   0.12%
+    c=0.700  1.131   0.16%
+    c=0.600  1.133   0.12%
+    c=0.500  1.134   0.20%
+    c=0.400  1.136   0.20%
+    c=0.300  1.137   0.28%
+    c=0.200  1.138   0.36%
+    c=0.100  1.139   0.48%
+    c=0.000  1.140   0.56%
+  chosen c = 0.000; 1% NEVER CROSSED: fastest point at or below 1% is used
+  test classes start/corner/goal/touch/time/stop/other [0.0000, 0.0005, 0.0003, 0.0002, 0.0000, 0.0018, 0.0001]
+RESULT F3 c=0.000 bracketed=false test_speed=1.1350 [1.1274,1.1421] test_inc=0.300% [0.19,0.43] harder_speed=0.9618 harder_inc=3.37% equal_speed=1.1421
+  [210s]
+
