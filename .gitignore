@@ -7,3 +7,6 @@
 
 # Editor settings
 /.vscode/
+
+# Training runs: logs, checkpoints, policies
+/runs/
