@@ -1,0 +1,6 @@
+A  start 0.000; search best 1.138 1.137 1.127
+   re-measured 1.160; fresh worlds, 20000 trips: 1.161 m/s at 1.62% incidents (slick trips 46.0%: 3.31%, other 0.19%)
+   Params { vmax: 1.5, a_corner: 1.8661541, brake_ratio: 1.202542, goal_ratio: 1.0556833, stop_margin: 0.25, creep: 0.26594466, react_time: 0.28388512, react_dist: 0.0, corner_window: 0.42777476, corner_floor: 0.4623946, err_gain: 0.09189988, slip_thr: 0.19828725, slip_ratio: 0.6708102, slip_hold: 0.86820394, grip_power: 1.0 }
+F0 start 0.000; search best 1.227 1.222 1.221
+   re-measured 1.225; fresh worlds, 20000 trips: 1.222 m/s at 1.00% incidents (slick trips 45.7%: 1.85%, other 0.29%)
+   Params { vmax: 1.5, a_corner: 4.555942, brake_ratio: 0.7382713, goal_ratio: 1.6548734, stop_margin: 0.07181841, creep: 0.3023137, react_time: 0.16294761, react_dist: 0.014859725, corner_window: 0.58354926, corner_floor: 0.15817672, err_gain: 0.0, slip_thr: 0.3443367, slip_ratio: 0.36267263, slip_hold: 0.6211062, grip_power: 0.9128582 }

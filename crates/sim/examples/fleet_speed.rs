@@ -41,6 +41,7 @@ fn run(
             split: Split::Train,
             hall: None,
             robot_contacts: case.robot_contacts,
+            puddles: true,
         })
         .collect();
     let mut worlds = Worlds::new(configs, threads);

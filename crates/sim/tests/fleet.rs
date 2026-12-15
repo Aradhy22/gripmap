@@ -560,6 +560,7 @@ fn broad_phase_misses_no_contact_in_long_random_runs() {
             split: Split::Train,
             hall: None,
             robot_contacts: true,
+            puddles: true,
         });
         world.set_audit(true);
         let mut driver = RandomDriver::new(seed, 40);
@@ -688,6 +689,7 @@ fn train_and_test_never_share_seeds_and_one_robot_can_be_recreated_alone() {
         split: Split::Train,
         hall: None,
         robot_contacts: true,
+        puddles: true,
     });
     assert_eq!(again.spec(7), &alone);
 }
@@ -806,6 +808,7 @@ fn random_halls_are_connected_and_robots_start_clear_of_everything() {
             split: Split::Train,
             hall: Some(hall.clone()),
             robot_contacts: true,
+            puddles: true,
         });
         let bodies: Vec<Body2> = world.robots().iter().map(Body2::of_robot).collect();
         for (i, a) in bodies.iter().enumerate() {
@@ -916,6 +919,7 @@ fn hour(seconds: f32) {
         split: Split::Train,
         hall: None,
         robot_contacts: true,
+        puddles: true,
     });
     let mut driver = RandomDriver::new(9, 40);
     let (hw, hh) = (world.hall().size.0 / 2.0, world.hall().size.1 / 2.0);
@@ -1065,6 +1069,7 @@ fn reset_restores_the_start_of_both_constructors_bit_for_bit() {
         split: Split::Train,
         hall: None,
         robot_contacts: true,
+        puddles: true,
     });
     let hall = Hall::new((24.0, 16.0), vec![Rect::new(3.0, 1.0, 5.0, 2.0)]);
     let mut floor = Floor::uniform(hall.size.0, hall.size.1, Surface::Concrete);
@@ -1119,6 +1124,7 @@ fn impossible_worlds_are_refused_with_clear_errors() {
         split: Split::Train,
         hall: Some(Hall::random(1)),
         robot_contacts: true,
+        puddles: true,
     };
     let Err(WorldError::CannotPlace { requested, placed }) = World::try_new(small.clone()) else {
         panic!("400 robots cannot fit in 24 x 16 m")
@@ -1128,8 +1134,14 @@ fn impossible_worlds_are_refused_with_clear_errors() {
     let message = WorldError::CannotPlace { requested, placed }.to_string();
     assert!(message.contains("400") && message.contains(&placed.to_string()), "{message}");
     // 60 robots fit in the default hall.
-    let fits =
-        WorldConfig { robots: 60, seed: 3, split: Split::Train, hall: None, robot_contacts: true };
+    let fits = WorldConfig {
+        robots: 60,
+        seed: 3,
+        split: Split::Train,
+        hall: None,
+        robot_contacts: true,
+        puddles: true,
+    };
     assert_eq!(World::try_new(fits).map(|w| w.robots().len()), Ok(60));
 
     let hall = || Hall::new((20.0, 20.0), vec![Rect::new(2.0, -2.0, 3.0, 2.0)]);
@@ -1179,6 +1191,7 @@ fn new_panics_with_the_message_of_the_error() {
         split: Split::Train,
         hall: Some(Hall::random(1)),
         robot_contacts: true,
+        puddles: true,
     });
 }
 
@@ -1329,6 +1342,7 @@ fn spills_come_every_20_to_120_seconds_and_land_on_free_floor() {
         split: Split::Train,
         hall: None,
         robot_contacts: true,
+        puddles: true,
     });
     for _ in 0..(36_000.0 / CONTROL_STEP) as usize {
         world.step(&[]);
@@ -1559,6 +1573,7 @@ fn without_robot_contacts_robots_cross_the_same_point_undisturbed() {
             split: Split::Train,
             hall: Some(Hall::empty((20.0, 20.0))),
             robot_contacts: contacts,
+            puddles: true,
         });
         world.robot_mut(0).x = -3.0;
         world.robot_mut(0).y = 0.0;
@@ -1613,4 +1628,46 @@ fn without_robot_contacts_robots_cross_the_same_point_undisturbed() {
     assert!(through.robot(0).x < 10.0 - ROBOT_HALF.0 + 0.01);
     assert!(through.robot(1).x > -10.0 + ROBOT_HALF.0 - 0.01);
     assert!(through.contacts().iter().all(|c| matches!(c.other, fleet_sim::world::Other::Wall(_))));
+}
+
+/// Without puddles the floor is dry at the start and stays dry: no puddles at time zero and
+/// no spills during the run, while everything else about the world is the same.
+#[test]
+fn a_world_without_puddles_has_a_dry_floor_and_no_spills() {
+    let make = |puddles| {
+        World::new(WorldConfig {
+            robots: 2,
+            seed: 6,
+            split: Split::Test,
+            hall: None,
+            robot_contacts: false,
+            puddles,
+        })
+    };
+    let (mut wet, mut dry) = (make(true), make(false));
+    let wetness = |w: &World| {
+        let (nx, ny) = w.floor().resolution();
+        let mut total = 0.0;
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let (x, y) = w.floor().cell_centre(ix, iy);
+                total += w.floor().wetness(x, y, w.time() as f32);
+            }
+        }
+        total
+    };
+    assert!(wetness(&wet) > 1.0, "the default floor has puddles");
+    assert_eq!(wetness(&dry), 0.0);
+    // The surfaces and the robots are the same.
+    assert_eq!(wet.floor().surface(1.0, 1.0), dry.floor().surface(1.0, 1.0));
+    assert_eq!(wet.robot(0).x, dry.robot(0).x);
+    let idle = vec![Command::default(); 2];
+    for _ in 0..(300.0 / CONTROL_STEP) as usize {
+        dry.step(&idle);
+    }
+    wet.step(&idle);
+    assert!(dry.spills().is_empty(), "spills in a dry world");
+    assert_eq!(wetness(&dry), 0.0);
+    dry.reset();
+    assert_eq!(wetness(&dry), 0.0);
 }

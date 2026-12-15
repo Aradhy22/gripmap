@@ -1,0 +1,14 @@
+[package]
+name = "fleet-task"
+edition.workspace = true
+version.workspace = true
+description = "The mopped-floor task: environment, score and rule drivers"
+
+[dependencies]
+fleet-sim = { path = "../sim", default-features = false }
+rayon = { version = "1", optional = true }
+
+[features]
+default = ["parallel"]
+# Step the worlds on a thread pool. Without it everything runs on one thread.
+parallel = ["dep:rayon", "fleet-sim/parallel"]

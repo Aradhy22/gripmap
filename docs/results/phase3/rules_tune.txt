@@ -1,0 +1,50 @@
+A: random half done, best 0.901 m/s in 1022.694395246s
+A: 59 of 90 sets, best 0.901
+A: 73 of 90 sets, best 0.901
+A: 87 of 90 sets, best 0.904
+A: 90 of 90 sets, best 0.904
+A: chosen: 0.881 m/s at knob 1.176 on the selection worlds (search 0.901)
+A: fresh validation worlds, 20004 trips: 0.880 m/s at 1.17% incidents; on slippery trips 2.52%, others 0.07%  [2717s in all]
+pub const A_PARAMS: Params = Params {
+    vmax: 1.5,
+    a_corner: 1.176219,
+    brake_ratio: 1.1713948,
+    goal_ratio: 0.850494,
+    stop_margin: 0.25,
+    creep: 0.2878318,
+    react_time: 0.34447995,
+    react_dist: 0.0038879071,
+    corner_window: 0.22420141,
+    corner_floor: 0.5524212,
+    err_gain: 0.39110434,
+    slip_thr: 0.16141856,
+    slip_ratio: 0.5727265,
+    slip_hold: 1.1231233,
+    grip_power: 1.0,
+    stop_ratio: 1.1186084,
+};
+F0: random half done, best 1.117 m/s in 938.141461161s
+F0: 59 of 90 sets, best 1.117
+F0: 73 of 90 sets, best 1.117
+F0: 87 of 90 sets, best 1.122
+F0: 90 of 90 sets, best 1.124
+F0: chosen: 1.114 m/s at knob 7.512 on the selection worlds (search 1.124)
+F0: fresh validation worlds, 20000 trips: 1.114 m/s at 0.97% incidents; on slippery trips 1.72%, others 0.35%  [2634s in all]
+pub const F0_PARAMS: Params = Params {
+    vmax: 1.5,
+    a_corner: 7.5120115,
+    brake_ratio: 0.4,
+    goal_ratio: 2.0,
+    stop_margin: 0.08740203,
+    creep: 0.39999998,
+    react_time: 0.16491084,
+    react_dist: 0.04693142,
+    corner_window: 0.45438278,
+    corner_floor: 0.38374928,
+    err_gain: 0.0,
+    slip_thr: 0.40285307,
+    slip_ratio: 0.34819984,
+    slip_hold: 0.79499847,
+    grip_power: 1.066925,
+    stop_ratio: 1.1136277,
+};

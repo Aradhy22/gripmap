@@ -96,6 +96,12 @@ impl Floor {
 
     /// A random mixed floor. The same seed always gives the same floor.
     pub fn random(width: f32, height: f32, seed: u64) -> Self {
+        Self::random_with(width, height, seed, true)
+    }
+
+    /// [`Floor::random`], with or without the puddles it pours at time zero. The surface
+    /// patches are the same either way.
+    pub fn random_with(width: f32, height: f32, seed: u64, puddles: bool) -> Self {
         let mut rng = Rng::new(seed);
         let mut floor = Self::uniform(width, height, Surface::Concrete);
         let patches = (width * height / 12.0).ceil() as usize;
@@ -106,7 +112,7 @@ impl Floor {
             let (hx, hy) = (rng.range(0.5, 1.5), rng.range(0.5, 1.5));
             floor.fill_rect(x, y, hx, hy, surface);
         }
-        for _ in 0..patches / 2 {
+        for _ in 0..if puddles { patches / 2 } else { 0 } {
             let x = rng.range(-0.5, 0.5) * width;
             let y = rng.range(-0.5, 0.5) * height;
             floor.spill(x, y, rng.range(0.4, 1.0), 0.0);

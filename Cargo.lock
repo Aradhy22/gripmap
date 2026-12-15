@@ -2687,6 +2687,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-task"
+version = "0.1.0"
+dependencies = [
+ "fleet-sim",
+ "rayon",
+]
+
+[[package]]
+name = "fleet-train"
+version = "0.1.0"
+dependencies = [
+ "fleet-task",
+ "rayon",
+]
+
+[[package]]
 name = "fleet-viewer"
 version = "0.1.0"
 dependencies = [

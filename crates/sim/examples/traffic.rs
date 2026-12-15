@@ -106,6 +106,7 @@ fn main() {
             split: Split::Train,
             hall: None,
             robot_contacts: true,
+            puddles: true,
         });
         let mut traffic = Traffic::new(&world, seed ^ 0x55);
         let mut stats = FleetStats::new(robots);

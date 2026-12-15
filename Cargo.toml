@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim", "crates/viewer"]
+members = ["crates/sim", "crates/viewer", "crates/task", "crates/train"]
 default-members = ["crates/sim", "crates/viewer"]
 
 [workspace.package]

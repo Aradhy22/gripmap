@@ -139,7 +139,12 @@ pub fn floor_spec(world_seed: u64, split: Split) -> FloorSpec {
 
 /// The floor of a world: mixed surfaces, with this world's grip and drying.
 pub fn make_floor(size: (f32, f32), world_seed: u64, split: Split) -> Floor {
-    let mut floor = Floor::random(size.0, size.1, floor_seed(world_seed) ^ 1);
+    make_floor_with(size, world_seed, split, true)
+}
+
+/// [`make_floor`], without the puddles at time zero if `puddles` is false.
+pub fn make_floor_with(size: (f32, f32), world_seed: u64, split: Split, puddles: bool) -> Floor {
+    let mut floor = Floor::random_with(size.0, size.1, floor_seed(world_seed) ^ 1, puddles);
     let spec = floor_spec(world_seed, split);
     for (surface, scale) in Surface::ALL.into_iter().zip(spec.grip_scale) {
         floor.set_grip_scale(surface, scale);

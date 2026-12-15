@@ -38,11 +38,21 @@ pub struct WorldConfig {
     /// still hit solids and walls: for training on slippery floors, where
     /// several robots share a floor without having to learn about traffic.
     pub robot_contacts: bool,
+    /// Puddles: `Floor::random` pours some at time zero and spills happen during the
+    /// run. `false` gives a dry floor, for tasks that make their own wet places.
+    pub puddles: bool,
 }
 
 impl Default for WorldConfig {
     fn default() -> Self {
-        Self { robots: 40, seed: 0, split: Split::Train, hall: None, robot_contacts: true }
+        Self {
+            robots: 40,
+            seed: 0,
+            split: Split::Train,
+            hall: None,
+            robot_contacts: true,
+            puddles: true,
+        }
     }
 }
 
@@ -188,7 +198,7 @@ impl World {
     pub fn try_new(config: WorldConfig) -> Result<Self, WorldError> {
         let hall =
             config.hall.clone().unwrap_or_else(|| Hall::random(variety::hall_seed(config.seed)));
-        let floor = variety::make_floor(hall.size, config.seed, config.split);
+        let floor = variety::make_floor_with(hall.size, config.seed, config.split, config.puddles);
         let specs =
             (0..config.robots).map(|i| variety::robot_spec(config.seed, i, config.split)).collect();
         Self::build(config, hall, floor, specs, None, false)
@@ -222,6 +232,7 @@ impl World {
             split: Split::Train,
             hall: Some(hall.clone()),
             robot_contacts: true,
+            puddles: true,
         };
         Self::build(config, hall, floor, specs, poses, true)
     }
@@ -320,6 +331,9 @@ impl World {
         self.spill_rng = Rng::new(variety::spill_seed(seed));
         self.next_spill =
             self.spill_rng.range(variety::SPILL_INTERVAL.0, variety::SPILL_INTERVAL.1) as f64;
+        if !self.config.puddles {
+            self.next_spill = f64::INFINITY;
+        }
         self.spills.clear();
         self.contacts.clear();
         self.missed = 0;
@@ -470,9 +484,12 @@ impl World {
     pub fn reset(&mut self) {
         self.floor = match &self.initial.floor {
             Some(floor) => floor.clone(),
-            None => {
-                Arc::new(variety::make_floor(self.hall.size, self.config.seed, self.config.split))
-            }
+            None => Arc::new(variety::make_floor_with(
+                self.hall.size,
+                self.config.seed,
+                self.config.split,
+                self.config.puddles,
+            )),
         };
         self.place_rng = self.initial.place_rng.clone();
         self.start();
@@ -720,6 +737,7 @@ impl Worlds {
                 split,
                 hall: None,
                 robot_contacts: true,
+                puddles: true,
             })
             .collect();
         Self::new(configs, threads)

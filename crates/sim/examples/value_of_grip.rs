@@ -73,6 +73,7 @@ fn run(seed: u64, mode: Mode, a: f32, sc: Scene) -> Option<Out> {
         split: Split::Test,
         hall: None,
         robot_contacts: false,
+        puddles: true,
     });
     let mut rng = Rng::new(seed ^ 0xABCD);
     let r = w.robot(0);
