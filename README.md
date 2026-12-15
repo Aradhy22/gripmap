@@ -2,8 +2,24 @@
 
 Skid-steer robots learning to drive on floors with changing grip, in Rust.
 
-Phases 1 and 2 of 6 are done (see `docs/PLAN.md`): a detailed robot on mixed floors, many
-halls simulated at once, scripted traffic and a live warehouse viewer. There is no RL yet.
+Warehouse robots must always be able to stop for a person. On a freshly mopped floor that takes
+much longer, so a robot that does not know where the floor is slippery has to drive slowly
+everywhere. The question of this project: **can robots that share what they feel about the
+floor drive faster at the same safety?**
+
+Phases 1 to 3 of 6 are done (see `docs/PLAN.md`): a detailed simulated robot, many halls at
+once, a live warehouse viewer, and the first trained drivers. Mean speed when 1% of trips go wrong,
+in halls never seen before (`docs/results/phase3/RESULTS.md`):
+
+| Driver | Knows the floor ahead | Speed |
+|---|---|---|
+| Tuned rules | no | 0.87 m/s |
+| Learned policy | no | 0.89 m/s |
+| Tuned rules | yes, perfectly | 1.11 m/s |
+| Learned policy | yes, perfectly | 1.15 m/s |
+
+Perfect knowledge does not exist on a real robot. How much of this gap robots can close by
+feeling the floor themselves (phase 4) and by sharing it (phase 5) is still open.
 
 ## Run
 
@@ -25,6 +41,16 @@ Viewer options: `--payload 0..40`, `--tyre soft|pu75|pu92|pneumatic`,
 
 The solid robot drives on the real floor. The blue translucent one gets the same
 commands on dry concrete and appears when the two separate.
+
+## Why not just use a camera?
+
+A camera helps, but it sees water, not grip. How slippery a wet floor is depends on what is
+under the water and on the robot: in this simulator wet concrete keeps a grip of about 0.5 and
+wet polished floor about 0.1, and worn tyres lower both (typical values, not measurements). A thin
+film after mopping is hard to see, a shiny dry floor looks wet, and oil or dust may not show
+at all. The wheels measure grip directly, but only where the robot already is, which is why
+the measurement is worth sharing. A camera would be a good extra input to the same map: an early
+guess that the wheels then correct. This project has not tested one.
 
 ## Model
 
