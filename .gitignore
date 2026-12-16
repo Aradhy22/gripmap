@@ -10,3 +10,6 @@
 
 # Training runs: logs, checkpoints, policies
 /runs/
+
+# Rendered clips: scripts/film.sh
+/media/clips/
