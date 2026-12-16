@@ -58,7 +58,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 | 2 (done) | Many halls at once, collisions, randomised robots, traffic, fleet view (`FLEET.md`) | Speed measured (691 000 robot steps/s); results identical for any thread count |
 | 3 (done) | Mopped-floor task with protective stops, tuned rules, PPO, policies B, C, F (`TASK.md`, `results/phase3/RESULTS.md`) | At 1%: A 0.87, C 0.89, F0 1.11, F 1.15 m/s |
 | 4 (done) | Memory: can a robot feel the floor? Driver D, grip sensor (`MEMORY.md`, `results/phase4/RESULTS.md`) | At 1%: D 1.07 m/s (C 0.89, F 1.15) |
-| 5 | Shared grip map | E beats D on the main score, also on a robot's first visit to a patch |
+| 5 | Shared map: does it help when robots warn each other? Drivers E, E-own, A+ (`SHARED_MAP.md`) | E against E-own at 1% on test worlds, with interval |
 | 6 | Cleaning task, benchmark, release | One command reproduces the results table |
 
 ## Findings so far
