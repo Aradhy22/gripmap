@@ -169,7 +169,12 @@ fn show_ghost(sim: Res<Sim>, mut bodies: Query<(&Body, &mut Visibility)>) {
     }
 }
 
+/// Film mode without panels: the slip ring on the floor is a graphic and stays out of the picture.
+#[derive(Resource)]
+pub struct HideHalos;
+
 fn show_halos(
+    hide: Option<Res<HideHalos>>,
     assets: Res<HaloAssets>,
     poses: Query<&RobotPose>,
     mut halos: Query<
@@ -180,6 +185,7 @@ fn show_halos(
     for (parent, mut visibility, mut material) in &mut halos {
         let status = poses.get(parent.parent()).map_or(Status::Idle, |p| p.status);
         let (show, handle) = match status {
+            _ if hide.is_some() => (false, &assets.amber),
             Status::Slipping => (true, &assets.amber),
             Status::Overload => (true, &assets.red),
             _ => (false, &assets.amber),

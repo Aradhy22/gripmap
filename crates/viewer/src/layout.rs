@@ -98,6 +98,8 @@ pub struct Layout {
     pub packing: Rect,
     /// Main aisle half width.
     pub aisle: f32,
+    /// The wet-floor sign: x, y, yaw (the film puts it beside its own mopped stretch).
+    pub sign: (f32, f32, f32),
 }
 
 fn prop(kind: PropKind, x: f32, y: f32, yaw: f32, seed: u64) -> Prop {
@@ -215,7 +217,19 @@ impl Layout {
             }
         }
         let trusses = (1..8).map(|k| -12.0 + 3.0 * k as f32).collect();
-        Self { racks, props, docks, solids, lamps, trusses, columns, office, packing, aisle: 2.0 }
+        Self {
+            racks,
+            props,
+            docks,
+            solids,
+            lamps,
+            trusses,
+            columns,
+            office,
+            packing,
+            aisle: 2.0,
+            sign: SIGN_AT,
+        }
     }
 
     /// The hall as the simulation sees it: walls and every solid.

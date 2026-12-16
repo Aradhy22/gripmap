@@ -154,6 +154,18 @@ fn to_f16(value: f32) -> u16 {
 }
 
 /// Convert an equirectangular `.hdr` to a cubemap of `size` pixels, in half floats.
+/// Brightest value kept in the sky cube. Film mode clamps it: the few very bright lamps of the
+/// HDRI make the filtered ambient light grainy on curved surfaces.
+pub static FILM_SKY_CLAMP: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+fn clamp_value() -> f32 {
+    FILM_SKY_CLAMP
+        .get()
+        .copied()
+        .or_else(|| std::env::var("HDRCLAMP").ok().and_then(|v| v.parse().ok()))
+        .unwrap_or(f32::MAX)
+}
+
 pub fn hdr_to_cubemap(file: &str, size: u32) -> Image {
     let path = asset_root().join("hdri").join(file);
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
@@ -207,7 +219,8 @@ pub fn hdr_to_cubemap(file: &str, size: u32) -> Image {
                         rgb[c] += w * t[c];
                     }
                 }
-                for value in [rgb[0], rgb[1], rgb[2], 1.0] {
+                let cap = clamp_value();
+                for value in [rgb[0].min(cap), rgb[1].min(cap), rgb[2].min(cap), 1.0] {
                     data.extend_from_slice(&to_f16(value).to_le_bytes());
                 }
             }

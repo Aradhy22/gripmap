@@ -460,6 +460,8 @@ struct Bot {
     ps_hold: u32,
     ps_dist: f32,
     ps_hit: bool,
+    /// Stage only: the trip is over, the robot is held at rest and not given a new trip.
+    ended: bool,
     ret: f32,
     terms: [f32; 5],
     // Sensor readings of the last observation.
@@ -492,6 +494,8 @@ struct Slot {
     goal_slick: f32,
     sharp: bool,
     fixed: Option<f32>,
+    /// A fixed stage ([`Stage`]): the trip is not replaced when it ends.
+    stage: bool,
     trips: Vec<Trip>,
     obs: Vec<f32>,
     privileged: Vec<f32>,
@@ -586,6 +590,7 @@ impl Slot {
                     ps_hold: 0,
                     ps_dist: 0.0,
                     ps_hit: false,
+                    ended: false,
                     ret: 0.0,
                     terms: [0.0; 5],
                     v_odom: 0.0,
@@ -614,6 +619,7 @@ impl Slot {
             goal_slick: cfg.goal_slick,
             sharp: cfg.sharp_corners,
             fixed: None,
+            stage: false,
             trips: Vec::with_capacity(n),
             obs: vec![0.0; n * cfg.extra.width()],
             privileged: vec![0.0; n * PRIVILEGED],
@@ -627,6 +633,106 @@ impl Slot {
             slot.begin_trip(i, false);
             slot.observe(i, false);
         }
+        slot
+    }
+
+    /// One robot on a fixed stage, see [`Stage`].
+    fn from_stage(stage: &Stage, cfg: &TaskConfig) -> Self {
+        let mut cfg = cfg.clone();
+        cfg.worlds = 1;
+        cfg.robots_per_world = 1;
+        cfg.varied = true;
+        cfg.mop_active = 0.0;
+        let seed = stage.seed;
+        let mut world = World::from_parts(
+            stage.hall.clone(),
+            stage.floor.clone(),
+            vec![stage.spec.clone()],
+            Some(vec![stage.start]),
+            seed,
+        );
+        world.robot_contacts = false;
+        let rs = variety::robot_seed(seed, 0) ^ 0x7461_736B;
+        let n = 1;
+        let hall = world.hall().clone();
+        let bot = Bot {
+            rng: Rng::new(variety::mix(rs)),
+            noise: Rng::new(variety::mix(rs ^ 0x1)),
+            route: Route::default(),
+            raw: stage.route.clone(),
+            trip_id: 0,
+            length: 0.0,
+            at: 0,
+            s: 0.0,
+            prog_prev: 0.0,
+            lateral: 0.0,
+            heading_err: 0.0,
+            vcmd: 0.0,
+            yaw_i: 0.0,
+            action: [0.0; 2],
+            drawn: 0.5,
+            t0: 0.0,
+            t_rest: 0.0,
+            rest: 0,
+            max_err: 0.0,
+            crossed: false,
+            crossed_wet: false,
+            touched: false,
+            stops: Vec::new(),
+            stop_slick: Vec::new(),
+            ps_next: 0,
+            ps: 0,
+            ps_from: (0.0, 0.0),
+            ps_hold: 0,
+            ps_dist: 0.0,
+            ps_hit: false,
+            ended: false,
+            ret: 0.0,
+            terms: [0.0; 5],
+            v_odom: 0.0,
+            vy_odom: 0.0,
+            gyro: 0.0,
+            hist: vec![0.0; cfg.extra.window * WINDOW_FEATURES],
+            hist_head: 0,
+        };
+        let mut slot = Self {
+            planner: Planner::new(&hall),
+            mops: Mops::new(seed, world.floor().drying_time, 0.0, 0.0, cfg.mop_length),
+            world,
+            hall,
+            bots: vec![bot],
+            cmds: vec![Command::default(); n],
+            index: 0,
+            seed,
+            grip_known: cfg.grip_known,
+            extra: cfg.extra,
+            width: cfg.extra.width(),
+            fresh: vec![true; n],
+            smoothing: cfg.smoothing,
+            min_route: cfg.min_route,
+            goal_slick: cfg.goal_slick,
+            sharp: cfg.sharp_corners,
+            fixed: None,
+            stage: true,
+            trips: Vec::with_capacity(n),
+            obs: vec![0.0; n * cfg.extra.width()],
+            privileged: vec![0.0; n * PRIVILEGED],
+            final_obs: vec![0.0; n * cfg.extra.width()],
+            final_privileged: vec![0.0; n * PRIVILEGED],
+            rewards: vec![0.0; n],
+            done: vec![false; n],
+            truncated: vec![false; n],
+        };
+        slot.recondition(0);
+        let bot = &mut slot.bots[0];
+        let raw = std::mem::take(&mut bot.raw);
+        bot.route.build(&raw, stage.passes);
+        bot.raw = raw;
+        slot.start_trip(0, 0.0);
+        let bot = &mut slot.bots[0];
+        bot.stops = stage.stops.clone();
+        bot.stop_slick = vec![false; stage.stops.len()];
+        slot.observe(0, false);
         slot
     }
 
@@ -706,6 +812,12 @@ impl Slot {
             bot.route.build(&bot.raw, passes);
             break;
         }
+        self.start_trip(i, now);
+    }
+
+    /// Begin the trip along the route that robot `i` now has: reset its trip state, turn it
+    /// along the route and plan the protective stops.
+    fn start_trip(&mut self, i: usize, now: f64) {
         let bot = &mut self.bots[i];
         bot.trip_id += 1;
         bot.length = bot.route.len();
@@ -836,6 +948,12 @@ impl Slot {
     }
 
     fn step(&mut self, actions: &[f32]) {
+        self.step_with(actions, None);
+    }
+
+    /// As `step`; `observer` is called after every control step with the world and what
+    /// the safety system and the driver's law did, for robot 0 (see [`TaskEnv::step_observed`]).
+    fn step_with(&mut self, actions: &[f32], mut observer: Option<&mut Observer>) {
         let n = self.bots.len();
         self.trips.clear();
         self.done.fill(false);
@@ -855,6 +973,10 @@ impl Slot {
                 let gyro = self.world.imu_reading(i).gyro_z;
                 let bot = &mut self.bots[i];
                 bot.gyro = gyro;
+                if bot.ended {
+                    self.cmds[i] = Command::default();
+                    continue;
+                }
                 let a = bot.action;
                 let (vt, corr) = ((a[0] + 1.0) * 0.5 * V_MAX, a[1] * CORR_MAX);
                 self.cmds[i] = law(bot, self.world.robot(i), vt, corr, gyro);
@@ -866,6 +988,24 @@ impl Slot {
                     self.bots[c.robot].touched = true;
                 }
             }
+            if let Some(f) = observer.as_deref_mut() {
+                let bot = &self.bots[0];
+                f(
+                    &self.world,
+                    &SubInfo {
+                        command: self.cmds[0],
+                        stop: bot.ps,
+                        stop_from: bot.ps_from,
+                        stop_distance: bot.ps_dist,
+                        stop_failed: bot.ps_hit,
+                        next_stop: bot.stops.get(bot.ps_next).copied(),
+                        s: bot.s,
+                        lateral: bot.lateral,
+                        touched: bot.touched,
+                        ended: bot.ended,
+                    },
+                );
+            }
         }
         for i in 0..n {
             self.finish(i);
@@ -873,6 +1013,11 @@ impl Slot {
     }
 
     fn finish(&mut self, i: usize) {
+        if self.bots[i].ended {
+            self.rewards[i] = 0.0;
+            self.observe(i, false);
+            return;
+        }
         if self.extra.window > 0 {
             // The readings the driver saw at the start of this step join the window.
             let w = self.width;
@@ -987,7 +1132,11 @@ impl Slot {
         self.done[i] = true;
         self.truncated[i] = kind == Incident::Time;
         self.observe(i, true);
-        self.begin_trip(i, kind != Incident::None);
+        if self.stage {
+            self.bots[i].ended = true;
+        } else {
+            self.begin_trip(i, kind != Incident::None);
+        }
         self.observe(i, false);
     }
 
@@ -1266,6 +1415,45 @@ fn observe(
     }
 }
 
+/// Called after each control step of a stage with the world and what the step did.
+pub type Observer<'a> = dyn FnMut(&World, &SubInfo) + 'a;
+
+/// What happened in one control step of the single robot of a stage.
+#[derive(Clone, Copy, Debug)]
+pub struct SubInfo {
+    /// The command given to the robot (after the shared law and the safety system).
+    pub command: Command,
+    /// Protective stop: 0 none, 1 braking, 2 held at rest; where it was triggered, the
+    /// longest distance from there so far, and whether the 0.70 m were passed.
+    pub stop: u8,
+    pub stop_from: (f32, f32),
+    pub stop_distance: f32,
+    pub stop_failed: bool,
+    /// Position along the route of the next stop not yet passed, m.
+    pub next_stop: Option<f32>,
+    /// Progress along the route and distance from it (left positive), m.
+    pub s: f32,
+    pub lateral: f32,
+    pub touched: bool,
+    pub ended: bool,
+}
+
+/// One fixed trip for [`TaskEnv::stage`].
+#[derive(Clone)]
+pub struct Stage {
+    pub hall: Hall,
+    pub floor: Floor,
+    pub spec: RobotSpec,
+    /// Where the robot starts (its yaw is turned along the route).
+    pub start: (f32, f32, f32),
+    /// Corner points of the route, and the passes of the 1-2-1 smoothing.
+    pub route: Vec<(f32, f32)>,
+    pub passes: usize,
+    /// Distances along the route, m, at which the safety system cuts in, ascending.
+    pub stops: Vec<f32>,
+    pub seed: u64,
+}
+
 // --- the environment ----------------------------------------------------------------------
 
 pub struct TaskEnv {
@@ -1288,6 +1476,22 @@ pub struct TaskEnv {
 }
 
 impl TaskEnv {
+    /// A single robot on a fixed stage: one hall and floor given from outside, a given route
+    /// and given protective stops, no mopping and no new trip when the trip ends (the robot
+    /// is then held at rest). Otherwise exactly the physics, observation and law of
+    /// [`TaskEnv::new`]; `config` supplies `grip_known`, `extra` and the route smoothing
+    /// is `stage.passes`. For filming and for looking at one trip.
+    pub fn stage(stage: &Stage, config: TaskConfig) -> Self {
+        let slot = Slot::from_stage(stage, &config);
+        let config = TaskConfig { worlds: 1, robots_per_world: 1, ..config };
+        Self::from_slots(
+            config,
+            vec![slot],
+            #[cfg(feature = "parallel")]
+            None,
+        )
+    }
+
     pub fn new(config: TaskConfig) -> Self {
         let n = config.worlds;
         #[cfg(feature = "parallel")]
@@ -1303,7 +1507,21 @@ impl TaskEnv {
         };
         #[cfg(not(feature = "parallel"))]
         let slots: Vec<Slot> = (0..n).map(|w| Slot::new(&config, w)).collect();
+        Self::from_slots(
+            config,
+            slots,
+            #[cfg(feature = "parallel")]
+            pool,
+        )
+    }
+
+    fn from_slots(
+        config: TaskConfig,
+        slots: Vec<Slot>,
+        #[cfg(feature = "parallel")] pool: Option<rayon::ThreadPool>,
+    ) -> Self {
         let per_world = config.robots_per_world;
+        let n = slots.len();
         let len = n * per_world;
         let width = config.extra.width();
         let mut env = Self {
@@ -1488,6 +1706,15 @@ impl TaskEnv {
     /// Mopped stretches of world `w` that are still wet (for statistics and viewers).
     pub fn mops(&self, w: usize) -> &[crate::mop::Mop] {
         &self.slots[w].mops.recent
+    }
+
+    /// As [`TaskEnv::step`] for an environment of one robot (a [`Stage`]), calling `observer`
+    /// after each of the five control steps with the world and a [`SubInfo`].
+    pub fn step_observed(&mut self, actions: &[f32], mut observer: impl FnMut(&World, &SubInfo)) {
+        assert_eq!(self.len(), 1, "step_observed needs a single robot");
+        assert_eq!(actions.len(), ACTIONS, "two actions per robot");
+        self.slots[0].step_with(actions, Some(&mut observer));
+        self.gather();
     }
 
     /// One 10 Hz step; `actions` has `len() * ACTIONS` numbers in [-1, 1]: target speed

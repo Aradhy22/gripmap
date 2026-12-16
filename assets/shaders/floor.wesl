@@ -241,16 +241,17 @@ fn fragment(
     let f_water = 0.05 + (1.0 - 0.05) * fresnel;
     let f_polish = 0.04 + (1.0 - 0.04) * fresnel;
     let blur = clamp(pbr_input.material.perceptual_roughness, 0.0, 1.0);
-    let radius = blur * blur * 0.12 + 0.0007;
+    let radius = blur * blur * 0.12 + 0.0016;
     let offset = (n_world.xz) * 0.35 * (view.main_pass_viewport.w / view.main_pass_viewport.z + 0.0);
     var refl = vec3<f32>(0.0);
     var total = 0.0;
-    let taps = select(12, 5, blur < 0.1);
+    let taps = select(12, 9, blur < 0.1);
     for (var i = 0; i < taps; i++) {
         let a = f32(i) * 2.39996;
         let r = sqrt((f32(i) + 0.5) / f32(taps)) * radius;
         let d = vec2<f32>(cos(a), sin(a)) * r * vec2<f32>(1.0, view.main_pass_viewport.z / view.main_pass_viewport.w);
-        refl += textureSampleLevel(reflect_tex, reflect_sampler, screen + offset * 0.1 + d, 0.0).rgb;
+        // Lamps are far brighter than anything else: cap them so that their edges stay soft.
+        refl += min(textureSampleLevel(reflect_tex, reflect_sampler, screen + offset * 0.03 + d, 0.0).rgb, vec3<f32>(6.0));
         total += 1.0;
     }
     refl = refl / total;

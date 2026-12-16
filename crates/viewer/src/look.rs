@@ -20,6 +20,12 @@ use crate::textures;
 
 /// Exposure of the main camera and of the reflection camera, EV at ISO 100.
 pub const EV100: f32 = 7.2;
+/// Offset to the exposure in stops (film mode brightens a little: negative is brighter).
+pub static EV_OFFSET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn ev100() -> f32 {
+    EV100 + f32::from_bits(EV_OFFSET.load(std::sync::atomic::Ordering::Relaxed))
+}
 /// Strength of the HDRI light, cd/m2.
 pub const SKY_INTENSITY: f32 = 40.0;
 /// Frames drawn after everything has loaded, before simulated time starts.
@@ -158,6 +164,8 @@ pub struct Rig {
 pub struct LookPlugin {
     pub quality: Quality,
     pub mode: CameraMode,
+    /// Film mode: the film module moves the camera and decides when the scene is ready.
+    pub film: bool,
 }
 
 impl Plugin for LookPlugin {
@@ -179,11 +187,15 @@ impl Plugin for LookPlugin {
                 plan_height: 13.0,
                 cine_angle: 2.4,
             })
-            .add_systems(Startup, spawn_camera)
-            .add_systems(
+            .add_systems(Startup, spawn_camera);
+        if self.film {
+            app.add_systems(Update, (apply_quality, hide_roof).chain());
+        } else {
+            app.add_systems(
                 Update,
                 (check_ready, switch_keys, apply_quality, move_camera, hide_roof).chain(),
             );
+        }
     }
 }
 
@@ -198,11 +210,12 @@ fn spawn_camera(
     commands.insert_resource(SkyCube(cube.clone()));
     commands.spawn((
         MainCamera,
+        bevy::ui::IsDefaultUiCamera,
         Camera3d::default(),
         RenderLayers::from_layers(&[0, 1, 2, crate::environment::ROOF_LAYER]),
         Hdr,
         Msaa::Off,
-        Exposure { ev100: EV100 },
+        Exposure { ev100: ev100() },
         Tonemapping::TonyMcMapface,
         DebandDither::Enabled,
         Projection::Perspective(PerspectiveProjection {
@@ -313,7 +326,7 @@ fn apply_quality(
 
 /// The roof, trusses and lamps are left out of the main view when the camera is above them,
 /// so that the plan and the overview look down into the hall. The reflection camera keeps them.
-fn hide_roof(
+pub(crate) fn hide_roof(
     mode: Res<CameraMode>,
     mut camera: Single<(&Transform, &mut RenderLayers), With<MainCamera>>,
 ) {

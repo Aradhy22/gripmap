@@ -43,8 +43,30 @@ pub struct Alert {
     pub color: Color,
 }
 
+/// What the sensor or the knowledge of a driver says about the floor (film mode).
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Gauge {
+    /// A and C and a fixed speed: nothing.
+    #[default]
+    CannotTell,
+    /// D: the sensor's probability that the floor is slippery.
+    Chance(f32),
+    /// F: the true grip ahead.
+    Knows(bool),
+}
+
+/// The film's dashboard: the driver in words, the gauge and the protective stop.
+#[derive(Clone, Default)]
+pub struct FilmInfo {
+    pub driver: String,
+    pub gauge: Gauge,
+    /// Distance from where the safety system cut in, m, while a stop is active.
+    pub stop: Option<f32>,
+}
+
 #[derive(Resource, Default)]
 pub struct Snap {
+    pub film: Option<FilmInfo>,
     pub fleet: bool,
     /// "FR-1" or "FR-1 no. 17".
     pub name: String,
@@ -96,6 +118,8 @@ pub struct Inputs<'w, 's> {
     pub quality: Res<'w, Quality>,
     pub diagnostics: Res<'w, DiagnosticsStore>,
     pub window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
+    /// Only while filming: the stopping distance comes from the same track as the telemetry.
+    pub film_clock: Option<Res<'w, crate::film::render::FilmClock>>,
 }
 
 /// Take a new snapshot, at most ten times a second.
@@ -142,6 +166,28 @@ pub fn refresh(
     let slip_max = wheels.iter().map(|w| w.slip).fold(0.0, f32::max);
     let load_max = wheels.iter().map(|w| w.load).fold(0.0, f32::max);
 
+    snap.film = sim.film.as_ref().map(|feed| {
+        let (driver, gauge) = match feed.run.tag {
+            'A' => ("A  Rules, does not know the floor", Gauge::CannotTell),
+            'C' => ("C  Learned, does not know the floor", Gauge::CannotTell),
+            'D' => ("D  Learned, feels the floor", Gauge::Chance(feed.p_slippery.unwrap_or(0.0))),
+            'F' => {
+                let env = &feed.run.env;
+                let view = env.view(0);
+                let oracle = env.oracle(0);
+                let n = view.route.p.len();
+                let slick = (view.at..(view.at + 25).min(n))
+                    .any(|i| oracle.route_grip(view.route, i) < fleet_task::SLICK_GRIP);
+                ("F  Learned, knows the floor ahead", Gauge::Knows(slick))
+            }
+            _ => ("Fixed speed, does not know the floor", Gauge::CannotTell),
+        };
+        let stop = feed
+            .info
+            .filter(|i| i.stop != 0)
+            .map(|_| inputs.film_clock.as_ref().map_or(0.0, |c| c.stopping));
+        FilmInfo { driver: driver.into(), gauge, stop }
+    });
     snap.fleet = sim.is_fleet();
     snap.name = if snap.fleet { sim.name(sim.selected) } else { "FR-1".into() };
     snap.manual = sim.manual();
@@ -263,6 +309,9 @@ pub enum Field {
     /// Headline of the Motion card: the gap to the ghost, or the distance to the goal.
     GapTitle,
     GapNote,
+    GapUnit,
+    GaugeTitle,
+    GaugeValue,
     MapTitle,
     FleetSliding,
     FleetSlips,
@@ -302,10 +351,47 @@ impl Field {
         match self {
             Field::Name => (s.name.clone(), TEXT),
             Field::GapTitle => (
-                if s.fleet { "Distance to the goal" } else { "Pushed off the dry path by" }.into(),
+                match (&s.film, s.fleet) {
+                    (Some(f), _) if f.stop.is_some() => "Stopping distance, limit 0.70 m",
+                    (Some(_), _) => "Speed",
+                    (None, true) => "Distance to the goal",
+                    (None, false) => "Pushed off the dry path by",
+                }
+                .into(),
                 TEXT,
             ),
-            Field::GapNote => (s.note.clone(), DIM),
+            Field::GapNote => match &s.film {
+                Some(f) => (
+                    match f.stop {
+                        Some(d) if d > 0.70 => "beyond the limit",
+                        Some(_) => "within the limit",
+                        None => "",
+                    }
+                    .into(),
+                    DIM,
+                ),
+                None => (s.note.clone(), DIM),
+            },
+            Field::GapUnit => (
+                if s.film.as_ref().is_some_and(|f| f.stop.is_none()) { "m/s" } else { "m" }.into(),
+                DIM,
+            ),
+            Field::GaugeTitle => (
+                match s.film.as_ref().map(|f| f.gauge) {
+                    Some(Gauge::Knows(_)) => "Knows what the floor ahead is",
+                    _ => "Chance that the floor is slippery",
+                }
+                .into(),
+                TEXT,
+            ),
+            Field::GaugeValue => match s.film.as_ref().map(|f| f.gauge) {
+                Some(Gauge::Chance(p)) => {
+                    (format!("{:3.0}%", 100.0 * p), if p > 0.5 { WARN } else { TEXT })
+                }
+                Some(Gauge::Knows(true)) => ("slippery ahead".into(), WARN),
+                Some(Gauge::Knows(false)) => ("dry ahead".into(), TEXT),
+                _ => ("cannot tell".into(), DIM),
+            },
             Field::MapTitle => (
                 if s.fleet {
                     format!("Hall, grip for the tyres of {}", s.name)
@@ -333,6 +419,10 @@ impl Field {
             ),
             Field::FleetGoals => (s.counts.goals.to_string(), TEXT),
             Field::FleetCount => (format!("{} robots", s.robots), DIM),
+            Field::Mode if s.film.is_some() => {
+                (s.film.as_ref().map_or(String::new(), |f| f.driver.clone()), ACCENT)
+            }
+            Field::Camera | Field::Fps if s.film.is_some() => (String::new(), DIM),
             Field::Mode => (
                 match (s.fleet, s.manual, s.demo) {
                     (true, true, _) | (false, _, false) => "MANUAL",
@@ -347,6 +437,16 @@ impl Field {
             Field::Camera => (format!("{} view, {} quality", s.camera, s.quality), DIM),
             Field::Tyre => (s.tyre.clone(), DIM),
             Field::Gap if s.fleet => (format!("{:.1}", s.goal), TEXT),
+            Field::Gap if s.film.is_some() => {
+                let f = s.film.as_ref();
+                match f.and_then(|f| f.stop) {
+                    Some(d) => (format!("{d:.2}"), if d > 0.70 { BAD } else { GOOD }),
+                    // Standing still must not read "-0.00".
+                    None => {
+                        (format!("{:.2}", if s.speed.abs() < 0.005 { 0.0 } else { s.speed }), TEXT)
+                    }
+                }
+            }
             Field::Gap => (
                 format!("{:.2}", s.gap),
                 if s.gap >= 0.5 {
@@ -409,6 +509,8 @@ pub enum Bar {
     Load(usize),
     Charge,
     Grip(usize),
+    /// Chance that the floor is slippery (film).
+    Gauge,
 }
 
 /// Speed and turn rate bars span plus and minus this much.
@@ -450,6 +552,14 @@ impl Bar {
                 let (a, b) = from_zero(s.charge, 1.0);
                 (a, b, if s.charge < 0.15 { BAD } else { GOOD })
             }
+            Bar::Gauge => match s.film.as_ref().map(|f| f.gauge) {
+                Some(Gauge::Chance(p)) => {
+                    (0.0, p.clamp(0.0, 1.0), if p > 0.5 { WARN } else { ACCENT })
+                }
+                Some(Gauge::Knows(true)) => (0.0, 1.0, WARN),
+                Some(Gauge::Knows(false)) => (0.0, 0.0, ACCENT),
+                _ => (0.0, 1.0, Color::srgb(0.30, 0.33, 0.38)),
+            },
             Bar::Grip(i) => {
                 let mu = s.wheels[i].mu;
                 let (a, b) = from_zero(mu, 1.0);
@@ -475,6 +585,8 @@ pub enum Show {
     FleetLegend,
     /// Ghost legend (single robot).
     Ghost,
+    /// The gauge card of the film's dashboard.
+    Gauge,
 }
 
 /// Below this width (logical pixels) the centre is too narrow for history or keys.
@@ -503,7 +615,8 @@ impl Show {
             Show::Keys => s.keys,
             Show::Fleet => s.fleet && s.window.y >= 680.0 && Show::Side.visible(s),
             Show::FleetLegend => s.fleet,
-            Show::Ghost => !s.fleet,
+            Show::Ghost => !s.fleet && s.film.is_none(),
+            Show::Gauge => s.film.is_some(),
         }
     }
 }

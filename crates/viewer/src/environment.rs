@@ -632,7 +632,7 @@ fn spawn_scanned_extras(
             Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw)),
         ));
     };
-    let (sx, sy, syaw) = layout::SIGN_AT;
+    let (sx, sy, syaw) = layout.sign;
     put("WetFloorSign_01", bv(sx, sy, 0.0), syaw);
     // Distribution box and security cameras high on the walls.
     put("power_box_01", Vec3::new(-11.97, 1.5, 6.5), FRAC_PI_2 * 3.0);

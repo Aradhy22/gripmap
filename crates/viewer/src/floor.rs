@@ -24,7 +24,7 @@ use bevy::{
 use fleet_sim::Surface;
 
 use crate::layout::{self, HALL, Layout};
-use crate::look::{EV100, MainCamera, Quality, SkyCube, render_scale};
+use crate::look::{MainCamera, Quality, SkyCube, render_scale};
 use crate::sim::Sim;
 use crate::textures;
 
@@ -69,7 +69,7 @@ impl MaterialExtension for FloorExt {
     }
 }
 
-type FloorMaterial = ExtendedMaterial<StandardMaterial, FloorExt>;
+pub(crate) type FloorMaterial = ExtendedMaterial<StandardMaterial, FloorExt>;
 
 pub struct FloorPlugin;
 
@@ -82,7 +82,7 @@ impl Plugin for FloorPlugin {
 }
 
 #[derive(Resource)]
-struct FloorImages {
+pub(crate) struct FloorImages {
     surf: Handle<Image>,
     wet: Handle<Image>,
     rubber: Handle<Image>,
@@ -415,11 +415,15 @@ fn bake_markings(layout: &Layout) -> Image {
 
 // ------------------------------------------------------------- reflection
 
+/// Overrides the size of the reflection image relative to the picture (film mode).
+#[derive(Resource)]
+pub struct ReflectionScale(pub f32);
+
 #[derive(Component)]
-struct MirrorCamera;
+pub(crate) struct MirrorCamera;
 
 #[derive(Resource)]
-struct Mirror {
+pub(crate) struct Mirror {
     image: Option<Handle<Image>>,
     size: UVec2,
 }
@@ -449,7 +453,7 @@ fn spawn_mirror(
         Camera { order: -1, invert_culling: true, is_active: false, ..default() },
         Hdr,
         Msaa::Off,
-        Exposure { ev100: EV100 },
+        Exposure { ev100: crate::look::ev100() },
         Tonemapping::None,
         DebandDither::Disabled,
         RenderLayers::from_layers(&[0, crate::environment::ROOF_LAYER]),
@@ -472,9 +476,10 @@ type MainView<'w, 's> = Single<
 
 /// Keep the mirror camera the main camera reflected in the floor, and its image the right size.
 #[allow(clippy::too_many_arguments)] // Bevy system parameters, each one needed
-fn update_mirror(
+pub(crate) fn update_mirror(
     mut commands: Commands,
     quality: Res<Quality>,
+    reflection: Option<Res<ReflectionScale>>,
     windows: Query<&Window>,
     main: MainView,
     mut mirror_camera: Query<
@@ -491,7 +496,8 @@ fn update_mirror(
         return;
     };
     let Some(window) = windows.iter().next() else { return };
-    let scale = quality.reflection_scale();
+    // Film mode draws the reflection at the full size of the picture.
+    let scale = reflection.map_or(quality.reflection_scale(), |r| r.0);
     let on = scale > 0.0;
     camera.is_active = on;
     let want = UVec2::new(

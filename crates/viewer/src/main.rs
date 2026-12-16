@@ -6,6 +6,7 @@
 //! Sim axes (x forward, y left, z up) map to Bevy's as `(x, z, -y)`.
 
 mod environment;
+mod film;
 mod floor;
 mod geometry;
 mod hud;
@@ -22,6 +23,9 @@ use bevy::{asset::AssetPlugin, diagnostic::FrameTimeDiagnosticsPlugin, prelude::
 use fleet_sim::CONTROL_STEP;
 
 fn main() {
+    if let Some(code) = film::cli(std::env::args().skip(1).collect()) {
+        std::process::exit(code);
+    }
     let options = sim::parse_args().unwrap_or_else(|message| {
         eprintln!("{message}");
         std::process::exit(2);
@@ -85,13 +89,13 @@ fn main() {
             seconds: 0.0,
         })
         .add_plugins((
-            look::LookPlugin { quality: options.quality, mode: camera },
+            look::LookPlugin { quality: options.quality, mode: camera, film: false },
             environment::EnvironmentPlugin,
             floor::FloorPlugin,
             robot_model::RobotModelPlugin,
             robots::RobotsPlugin,
             select::SelectPlugin { interactive },
-            hud::HudPlugin { keys: options.keys, interactive },
+            hud::HudPlugin { keys: options.keys, interactive, film: false },
         ))
         .add_systems(FixedUpdate, sim::simulate.run_if(sim::is_ready))
         .add_systems(

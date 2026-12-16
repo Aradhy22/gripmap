@@ -26,11 +26,14 @@ pub struct HudPlugin {
     pub keys: bool,
     /// Whether key H works (it must not in automatic captures).
     pub interactive: bool,
+    /// The film's dashboard: driver, gauge, stopping distance; no key hints.
+    pub film: bool,
 }
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Snap { keys: self.keys, ..default() })
+        app.insert_resource(HudFilm(self.film))
+            .insert_resource(Snap { keys: self.keys, ..default() })
             .init_resource::<History>()
             .init_resource::<plots::MapCache>()
             .add_systems(Startup, spawn)
@@ -44,10 +47,19 @@ impl Plugin for HudPlugin {
     }
 }
 
-fn spawn(mut commands: Commands, assets: Res<AssetServer>, mut loading: ResMut<Loading>) {
+/// Whether the overlay is the film's.
+#[derive(Resource)]
+struct HudFilm(bool);
+
+fn spawn(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut loading: ResMut<Loading>,
+    film: Res<HudFilm>,
+) {
     let fonts = Fonts::load(&assets);
     loading.0.extend(fonts.all());
-    cards::spawn_all(&mut commands, &fonts);
+    cards::spawn_all(&mut commands, &fonts, film.0);
     commands.insert_resource(fonts);
 }
 

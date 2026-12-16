@@ -23,15 +23,17 @@ const RIGHT_WIDTH: f32 = 346.0;
 pub const WHEEL_VIEW: Vec2 = Vec2::new(122.0, 140.0);
 pub const GRAPH: Vec2 = Vec2::new(256.0, 40.0);
 
-pub fn spawn_all(commands: &mut Commands, fonts: &Fonts) {
-    top_bar(commands, fonts);
+pub fn spawn_all(commands: &mut Commands, fonts: &Fonts, film: bool) {
+    top_bar(commands, fonts, film);
     alerts(commands, fonts);
     left_column(commands, fonts);
     floor_card(commands, fonts);
     drivetrain(commands, fonts);
     map_card(commands, fonts);
-    history(commands, fonts);
-    keys(commands, fonts);
+    history(commands, fonts, film);
+    if !film {
+        keys(commands, fonts);
+    }
 }
 
 /// A full-width, click-through strip that centres one card.
@@ -47,7 +49,7 @@ fn centred(bottom: Option<f32>, top: Option<f32>) -> Node {
     }
 }
 
-fn top_bar(commands: &mut Commands, fonts: &Fonts) {
+fn top_bar(commands: &mut Commands, fonts: &Fonts, film: bool) {
     commands
         .spawn(card(Node {
             left: px(GRID),
@@ -63,7 +65,15 @@ fn top_bar(commands: &mut Commands, fonts: &Fonts) {
         .with_children(|bar| {
             bar.spawn(row(16.0)).with_children(|r| {
                 value(r, fonts, Field::Name, 16.0, Face::SansBold, 0.0, Justify::Left);
-                value(r, fonts, Field::Mode, 13.0, Face::MonoBold, 64.0, Justify::Left);
+                value(
+                    r,
+                    fonts,
+                    Field::Mode,
+                    13.0,
+                    Face::MonoBold,
+                    if film { 300.0 } else { 64.0 },
+                    Justify::Left,
+                );
                 value(r, fonts, Field::Tyre, 13.0, Face::Sans, 0.0, Justify::Left);
             });
             value(bar, fonts, Field::Time, 14.0, Face::Mono, 0.0, Justify::Center);
@@ -142,8 +152,20 @@ fn left_column(commands: &mut Commands, fonts: &Fonts) {
         })
         .with_children(|column| {
             motion(column, fonts);
+            gauge(column, fonts);
             fleet_card(column, fonts);
         });
+}
+
+/// Film dashboard: what the driver can tell about the floor.
+fn gauge(parent: &mut ChildSpawnerCommands, fonts: &Fonts) {
+    parent.spawn((card(relative(card_node())), Show::Gauge)).with_children(|c| {
+        value(c, fonts, Field::GaugeTitle, 13.0, Face::SansBold, 0.0, Justify::Left);
+        c.spawn(row(8.0)).with_children(|r| {
+            bar(r, Bar::Gauge, Val::Auto, 10.0, None);
+            value(r, fonts, Field::GaugeValue, 15.0, Face::MonoBold, 110.0, Justify::Right);
+        });
+    });
 }
 
 fn relative(node: Node) -> Node {
@@ -157,7 +179,7 @@ fn motion(parent: &mut ChildSpawnerCommands, fonts: &Fonts) {
         c.spawn(Node { align_items: AlignItems::Baseline, column_gap: px(6), ..default() })
             .with_children(|r| {
                 value(r, fonts, Field::Gap, 40.0, Face::MonoBold, 0.0, Justify::Left);
-                label(r, fonts, "m", 16.0, Face::Sans, DIM);
+                value(r, fonts, Field::GapUnit, 16.0, Face::Sans, 0.0, Justify::Left);
             });
         value(c, fonts, Field::GapNote, 12.0, Face::Sans, 0.0, Justify::Left);
         block_title(c, fonts, "Speed", "m/s");
@@ -349,7 +371,7 @@ fn legend_dot(r: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, fill: Col
     label(r, fonts, text, 12.0, Face::Sans, DIM);
 }
 
-fn history(commands: &mut Commands, fonts: &Fonts) {
+fn history(commands: &mut Commands, fonts: &Fonts, film: bool) {
     commands.spawn((centred(Some(44.0), None), Show::History)).with_children(|strip| {
         strip
             .spawn(card(Node {
@@ -379,7 +401,10 @@ fn history(commands: &mut Commands, fonts: &Fonts) {
                 );
             });
     });
-    // The hint row, always shown.
+    // The hint row, always shown (not in the film).
+    if film {
+        return;
+    }
     commands.spawn(centred(Some(GRID), None)).with_children(|strip| {
         strip
             .spawn(card(Node {

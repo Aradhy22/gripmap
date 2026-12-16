@@ -30,6 +30,11 @@ MODELS = [
     "security_camera_01", "tool_cart", "WetFloorSign_01", "wooden_crate_01",
 ]
 HDRIS = {"empty_warehouse_01": "2k"}
+# The person of the film clips: "Man" by Quaternius, CC0 1.0 (https://poly.pizza/m/HMnuH5geEG).
+PERSON = (
+    "https://static.poly.pizza/3746be88-6799-4817-929b-6bc067c47caa.glb",
+    "models/person/Man.glb",
+)
 # Poly Haven name -> our file name
 MAPS = {"Diffuse": "color", "nor_gl": "normal", "arm": "arm"}
 
@@ -54,6 +59,7 @@ def files(name):
 
 
 def main():
+    save(PERSON[0], ROOT / PERSON[1])
     for name, size in TEXTURES.items():
         listing = files(name)
         for theirs, ours in MAPS.items():

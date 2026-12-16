@@ -374,9 +374,49 @@ pub struct Sim {
     pub step_ms_max: f32,
     pub step_ms_sum: f64,
     pub steps: u64,
+    /// Film mode: the task's stage drives the robot; `world` then only mirrors its state.
+    pub film: Option<Box<FilmFeed>>,
+}
+
+/// One control step of the stage, kept until the viewer's fixed step asks for it.
+pub struct FilmSnap {
+    pub robot: Robot,
+    pub info: fleet_task::SubInfo,
+}
+
+/// Film mode: the stage run and the control steps it has made but the viewer has not yet used
+/// (the task steps in blocks of five).
+pub struct FilmFeed {
+    pub run: crate::film::stage::Run,
+    pub queue: VecDeque<FilmSnap>,
+    /// What the last control step did.
+    pub info: Option<fleet_task::SubInfo>,
+    /// Sensor probability of slick floor at the last task step.
+    pub p_slippery: Option<f32>,
 }
 
 impl Sim {
+    /// The stage of the film, driven by `run`: the world here only receives the robot's state
+    /// after every control step.
+    pub fn film(layout: &Layout, run: crate::film::stage::Run) -> Self {
+        let hall = layout.sim_hall();
+        let st = crate::film::stage::stage(layout, run.plan);
+        let spec = st.spec.clone();
+        let world = World::from_parts(
+            hall.clone(),
+            st.floor.clone(),
+            vec![spec.clone()],
+            Some(vec![st.start]),
+            st.seed,
+        );
+        let mut sim = Self::assemble(world, None, hall, st.floor, st.seed);
+        sim.tyre = spec.params.tyre.kind;
+        sim.payload = spec.params.payload.mass;
+        sim.film =
+            Some(Box::new(FilmFeed { run, queue: VecDeque::new(), info: None, p_slippery: None }));
+        sim
+    }
+
     /// One robot (with its ghost) on the demo floor.
     pub fn single(demo: bool, payload: f32, tyre: TyreType, layout: &Layout, seed: u64) -> Self {
         let hall = layout.sim_hall();
@@ -457,6 +497,7 @@ impl Sim {
             step_ms_max: 0.0,
             step_ms_sum: 0.0,
             steps: 0,
+            film: None,
         }
     }
 
@@ -494,7 +535,8 @@ impl Sim {
 
     /// The time the floor's puddles are dated in: the world's own clock.
     pub fn floor_time(&self) -> f32 {
-        self.world.time() as f32
+        // The mirror world of a film does not step: its own clock is the stage's.
+        if self.film.is_some() { self.time } else { self.world.time() as f32 }
     }
 
     pub fn name(&self, i: usize) -> String {
@@ -626,7 +668,9 @@ impl Sim {
     pub fn step(&mut self) {
         let started = Instant::now();
         let n = self.robot_count();
-        if let Some(traffic) = &mut self.traffic {
+        if self.film.is_some() {
+            // The stage drives (below).
+        } else if let Some(traffic) = &mut self.traffic {
             let manual = self.time < self.manual_until;
             self.commands.clear();
             self.commands.extend_from_slice(traffic.commands(&self.world));
@@ -653,7 +697,11 @@ impl Sim {
         for (previous, r) in self.previous.iter_mut().zip(self.world.robots()) {
             *previous = (r.x, r.y, r.yaw);
         }
-        self.world.step(&self.commands);
+        if self.film.is_some() {
+            self.film_control();
+        } else {
+            self.world.step(&self.commands);
+        }
         let world_time = self.world.time() as f32;
         if let Some(ghost) = &mut self.ghost {
             ghost.step(self.command, &self.dry, world_time);
@@ -678,6 +726,24 @@ impl Sim {
         self.step_ms_max = self.step_ms_max.max(ms);
         self.step_ms_sum += ms as f64;
         self.steps += 1;
+    }
+
+    /// Film: take the next control step of the stage (the stage runs five at a time) and
+    /// copy the robot's state into this world.
+    fn film_control(&mut self) {
+        let Some(mut feed) = self.film.take() else { return };
+        if feed.queue.is_empty() {
+            let FilmFeed { run, queue, .. } = &mut *feed;
+            run.step(|world, info| {
+                queue.push_back(FilmSnap { robot: world.robot(0).clone(), info: *info })
+            });
+            feed.p_slippery = feed.run.p_slippery;
+        }
+        if let Some(snap) = feed.queue.pop_front() {
+            feed.info = Some(snap.info);
+            *self.world.robot_mut(0) = snap.robot;
+        }
+        self.film = Some(feed);
     }
 
     fn skid_marks(&mut self, i: usize) {

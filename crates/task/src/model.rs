@@ -303,6 +303,8 @@ pub struct RobotSense {
     pub ha: Vec<f32>,
     pub h: Vec<f32>,
     pub fuse: [f32; 4],
+    /// The features given to the actor at the last step (for labels and statistics).
+    pub last: [f32; SENSOR_FEATURES],
 }
 
 /// A driver with a grip sensor: the actor sees the base observation and
@@ -323,6 +325,7 @@ impl SensedPolicy {
             ha: vec![0.0; self.rec.as_ref().map_or(0, |g| g.hid)],
             h: vec![0.0; self.sensor.hid()],
             fuse: [0.0; 4],
+            last: [0.0; SENSOR_FEATURES],
         };
         self.clear(&mut s);
         s
@@ -332,6 +335,7 @@ impl SensedPolicy {
     pub fn clear(&self, s: &mut RobotSense) {
         s.h.fill(0.0);
         s.ha.fill(0.0);
+        s.last = [0.0; SENSOR_FEATURES];
         let p = self.fusion.prior;
         for k in 0..2 {
             let info = 1.0 / (p[2 * k + 1] * p[2 * k + 1]);
@@ -579,6 +583,18 @@ pub struct SensedDriver {
     pub threads: usize,
 }
 
+impl SensedDriver {
+    pub fn new(policy: SensedPolicy, threads: usize) -> Self {
+        Self { policy, states: Vec::new(), threads }
+    }
+
+    /// Probability that robot `i` is on slick floor, as its sensor said at the last step
+    /// (None before the first step).
+    pub fn p_slippery(&self, i: usize) -> Option<f32> {
+        self.states.get(i).map(|s| sigmoid(s.last[SENSOR_FEATURES - 1]))
+    }
+}
+
 impl Driver for SensedDriver {
     fn act(&mut self, env: &TaskEnv, actions: &mut [f32]) {
         let rows = env.len();
@@ -599,6 +615,7 @@ impl Driver for SensedDriver {
                     policy.clear(s);
                 }
                 let f = policy.features(s, row, &mut sc);
+                s.last = f;
                 input[..OBS].copy_from_slice(&row[..OBS]);
                 input[OBS..].copy_from_slice(&f);
                 match &policy.rec {

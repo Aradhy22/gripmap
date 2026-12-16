@@ -534,3 +534,97 @@ fn the_observation_does_not_tell_where_the_stops_are() {
     assert_ne!(pa[p::NEXT_STOP], pb[p::NEXT_STOP]);
     assert_eq!(pa[p::NEXT_STOP], ((9.0 - slot.bots[0].s) / 10.0).clamp(0.0, 1.0));
 }
+
+/// A stage made from the first trip of a task world drives that trip exactly as the task
+/// does: same robot, same floor, same route and stops, same poses at every step (until a
+/// new stretch is mopped, which a stage never does).
+#[test]
+fn a_stage_drives_exactly_like_the_task() {
+    let mut compared_worlds = 0;
+    for w in 0..12 {
+        let cfg = TaskConfig {
+            worlds: 1,
+            robots_per_world: 1,
+            split: Split::Test,
+            first_world: w,
+            smoothing: (2, 2),
+            ..TaskConfig::default()
+        };
+        let mut env = TaskEnv::new(cfg.clone());
+        let stage = {
+            let slot = &env.slots[0];
+            let r = slot.world.robot(0);
+            Stage {
+                hall: slot.world.hall().clone(),
+                floor: slot.world.floor().clone(),
+                spec: slot.world.spec(0).clone(),
+                start: (r.x, r.y, r.yaw),
+                route: slot.bots[0].raw.clone(),
+                passes: 2,
+                stops: slot.bots[0].stops.clone(),
+                seed: slot.seed,
+            }
+        };
+        let mut staged = TaskEnv::stage(&stage, cfg);
+        // The caution knob is drawn from the robot's own generator, which planning has used.
+        env.set_caution(Some(0.5));
+        staged.set_caution(Some(0.5));
+        let mops = env.mops(0).len();
+        let mut steps = 0;
+        for k in 0..600 {
+            let a = [0.3 + 0.2 * ((k / 20) % 3) as f32, 0.0];
+            env.step(&a);
+            staged.step(&a);
+            if env.mops(0).len() != mops || env.done()[0] {
+                break;
+            }
+            let (a, b) = (env.world_of(0).0.robot(0), staged.world_of(0).0.robot(0));
+            assert!(
+                a.x == b.x && a.y == b.y && a.yaw == b.yaw,
+                "world {w} step {k}: ({}, {}, {}) against ({}, {}, {})",
+                a.x,
+                a.y,
+                a.yaw,
+                b.x,
+                b.y,
+                b.yaw
+            );
+            assert_eq!(env.obs(), staged.obs(), "world {w} step {k}");
+            steps += 1;
+        }
+        compared_worlds += (steps >= 30) as usize;
+    }
+    assert!(compared_worlds >= 3, "only {compared_worlds} worlds were compared for 30 steps");
+}
+
+/// At the end of its trip a stage holds the robot at rest and does not start another.
+#[test]
+fn a_stage_does_not_start_a_second_trip() {
+    let hall = Hall::empty((24.0, 16.0));
+    let floor = Floor::uniform(24.0, 16.0, Surface::Concrete);
+    let spec = nominal_spec(&mut Rng::new(3));
+    let stage = Stage {
+        hall,
+        floor,
+        spec,
+        start: (-6.0, 0.0, 0.0),
+        route: vec![(-6.0, 0.0), (-2.0, 0.0)],
+        passes: 0,
+        stops: vec![],
+        seed: 5,
+    };
+    let mut env = TaskEnv::stage(&stage, TaskConfig::default());
+    let mut ended = 0;
+    for _ in 0..300 {
+        env.step(&[0.0, 0.0]);
+        ended += env.done()[0] as usize;
+    }
+    // A zero target speed never reaches the goal: only the time limit ends the trip, once.
+    for _ in 0..1200 {
+        env.step(&[0.5, 0.0]);
+        ended += env.done()[0] as usize;
+    }
+    assert_eq!(ended, 1, "one trip, no more");
+    let r = env.world_of(0).0.robot(0);
+    assert!(r.x > -3.0 && r.x < -1.5, "the robot stands at the goal, at x = {}", r.x);
+}
