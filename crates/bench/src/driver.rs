@@ -1,12 +1,12 @@
-//! The drivers `fleet-bench` can score: built-in rules, policy files, and external programs.
+//! The drivers `gripmap-bench` can score: built-in rules, policy files, and external programs.
 
 use crate::protocol::{ExecError, ExecSession, Hello, RowDriver, Timeouts};
-use fleet_task::model::{MappedDriver, MappedPolicy, Model, RobotSense, Scratch, SensedPolicy};
-use fleet_task::policy::{Policy, PolicyFamily};
-use fleet_task::rules::{A_PARAMS, A_PLUS_GRIP, A_PLUS_PARAMS, F0_PARAMS, MapRules, Params};
-use fleet_task::score::{Family, RuleFamily};
-use fleet_task::shared_map::{Groups, MapConfig, SharedMaps};
-use fleet_task::*;
+use gripmap_task::model::{MappedDriver, MappedPolicy, Model, RobotSense, Scratch, SensedPolicy};
+use gripmap_task::policy::{Policy, PolicyFamily};
+use gripmap_task::rules::{A_PARAMS, A_PLUS_GRIP, A_PLUS_PARAMS, F0_PARAMS, MapRules, Params};
+use gripmap_task::score::{Family, RuleFamily};
+use gripmap_task::shared_map::{Groups, MapConfig, SharedMaps};
+use gripmap_task::*;
 use std::path::Path;
 
 /// What a user names on the command line.
@@ -86,7 +86,7 @@ impl Family for Mapped {
 /// A+: tuned rules with the shared map. The map's hindsight sensor and parameters are those
 /// inside `models/E1.policy` (the files of `runs/phase5/hind` they were made from are not in git).
 pub struct APlus {
-    pub hind: fleet_task::shared_map::Hindsight,
+    pub hind: gripmap_task::shared_map::Hindsight,
     pub map: MapConfig,
     pub threads: usize,
 }
@@ -200,7 +200,7 @@ impl Family for ExecFamily {
     }
 }
 
-// --- hosting a policy file through the protocol (`fleet-bench serve`) ------------------------
+// --- hosting a policy file through the protocol (`gripmap-bench serve`) ------------------------
 
 pub struct PolicyHost(pub Policy);
 
@@ -225,7 +225,7 @@ impl RowDriver for SensedHost {
         self.states.resize_with(fresh.len(), || proto.clone());
         let mut sc = Scratch::default();
         let mut sc2 = [Vec::new(), Vec::new()];
-        let mut input = vec![0.0f32; OBS + fleet_task::model::SENSOR_FEATURES];
+        let mut input = vec![0.0f32; OBS + gripmap_task::model::SENSOR_FEATURES];
         for (i, (row, a)) in rows.chunks(width).zip(out.chunks_mut(ACTIONS)).enumerate() {
             let s = &mut self.states[i];
             if fresh[i] {

@@ -3,8 +3,8 @@
 //!     train_hindsight --out HIND.bin [--epochs N] [--hidden H] [--seed S] DRIVES.bin ...
 //!
 //! Writes `HIND.bin` and `HIND.bin.base` (the base rate of slick floor in the training rows).
-use fleet_task::model::SensorNet;
-use fleet_train::sensor::*;
+use gripmap_task::model::SensorNet;
+use gripmap_train::sensor::*;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

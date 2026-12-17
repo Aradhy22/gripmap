@@ -1,4 +1,4 @@
-use fleet_train::envs::pointmass::*;
+use gripmap_train::envs::pointmass::*;
 fn main() {
     for visible in [false, true] {
         for &c in &[0.0f32, 0.25, 0.5, 0.75, 1.0] {

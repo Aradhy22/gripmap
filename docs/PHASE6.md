@@ -52,12 +52,12 @@ own reports still add a little (under 0.02), because only they know which wet fl
 
 ## 6b. Benchmark
 
-Crate `crates/bench`, program `fleet-bench`, for someone who has only cloned the repository:
+Crate `crates/bench`, program `gripmap-bench`, for someone who has only cloned the repository:
 
-- `fleet-bench table` reproduces the results table from `models/`: all drivers at the settings published, test worlds of the published
+- `gripmap-bench table` reproduces the results table from `models/`: all drivers at the settings published, test worlds of the published
   results, speed, incidents and intervals next to the published numbers, and says whether each agrees. `--quick` does it in a few minutes with fewer trips and says so.
   Same seed, same numbers, whatever the number of threads.
-- `fleet-bench score DRIVER`: scores one driver by the whole protocol (caution curve on validation worlds, setting at 1%, test). DRIVER is a policy file, a built-in, or `--exec "python3 my_driver.py"`:
+- `gripmap-bench score DRIVER`: scores one driver by the whole protocol (caution curve on validation worlds, setting at 1%, test). DRIVER is a policy file, a built-in, or `--exec "python3 my_driver.py"`:
   any program that reads observations and writes actions over pipes. The protocol is documented, with a small example in Python (standard library only).
 - `docs/BENCHMARK.md`: task, observation and action layout, score, rules (which worlds may be used for what), results table, how to add a driver, known limits.
 - Test worlds must not be used for choosing anything; `score` says which worlds it used in its output file.
@@ -70,7 +70,7 @@ Crate `crates/bench`, program `fleet-bench`, for someone who has only cloned the
   are finished, in one commit of its own. The format tag `fleet_rl_policy` inside the policy files stays, so that published models keep loading; results do not change.
 - Licence of the code: MIT or Apache-2.0 (owner's choice), licences of everything that is not ours (`assets`, fonts, models), checked one by one.
 - A continuous-integration file: format, clippy, tests.
-- A fresh clone in an empty directory builds, passes its tests and runs `fleet-bench table --quick`, on this machine, using only what the README says.
+- A fresh clone in an empty directory builds, passes its tests and runs `gripmap-bench table --quick`, on this machine, using only what the README says.
 - No personal data, absolute home paths, private files or large files in the repository or its history.
 
 ## Done-check

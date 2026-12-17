@@ -1,8 +1,8 @@
 //! What the mopping makes of the floor: how long stretches stay wet, how slippery they are,
 //! and how much of the aisle is wet.
 //!
-//!     cargo run --release -p fleet-task --example floor_stats
-use fleet_task::*;
+//!     cargo run --release -p gripmap-task --example floor_stats
+use gripmap_task::*;
 
 fn main() {
     let cfg = TaskConfig::validation(48, 10);
@@ -33,7 +33,7 @@ fn main() {
         }
     }
     // Share of the free floor that is wet and slick, by sampling.
-    let mut rng = fleet_sim::rng::Rng::new(3);
+    let mut rng = gripmap_sim::rng::Rng::new(3);
     let (mut free, mut wet, mut slick_floor) = (0usize, 0usize, 0usize);
     for w in 0..env.worlds() {
         let (world, _) = env.world_of(w * env.robots_per_world());

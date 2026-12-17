@@ -5,14 +5,14 @@
 
 use std::path::{Path, PathBuf};
 
-use fleet_sim::{
+use gripmap_sim::{
     CONTROL_STEP, Floor, Surface, TyreType, rng::Rng, sensors::Imu, variety::RobotSpec,
 };
-use fleet_task::model::{MappedDriver, Model, SensedDriver};
-use fleet_task::policy::PolicyDriver;
-use fleet_task::rules::{A_PARAMS, BlindRules, Params};
-use fleet_task::shared_map::Groups;
-use fleet_task::{ACTIONS, Driver, Extra, Stage, StageRobot, SubInfo, TaskConfig, TaskEnv, Trip};
+use gripmap_task::model::{MappedDriver, Model, SensedDriver};
+use gripmap_task::policy::PolicyDriver;
+use gripmap_task::rules::{A_PARAMS, BlindRules, Params};
+use gripmap_task::shared_map::Groups;
+use gripmap_task::{ACTIONS, Driver, Extra, Stage, StageRobot, SubInfo, TaskConfig, TaskEnv, Trip};
 
 use crate::layout::{self, Layout};
 
@@ -218,7 +218,7 @@ impl Driver for FilmDriver {
             Self::Sensed(d) => d.act(env, actions),
             Self::Mapped(d) => d.act(env, actions),
             Self::Constant(v) => {
-                actions[0] = (2.0 * *v / fleet_task::V_MAX - 1.0).clamp(-1.0, 1.0);
+                actions[0] = (2.0 * *v / gripmap_task::V_MAX - 1.0).clamp(-1.0, 1.0);
                 actions[1] = 0.0;
             }
         }
@@ -339,7 +339,7 @@ impl Run {
 
     /// One task step (0.1 s, five control steps): the driver acts, the world is stepped,
     /// `observer` sees the world after each control step.
-    pub fn step(&mut self, observer: impl FnMut(&fleet_sim::World, &[SubInfo])) {
+    pub fn step(&mut self, observer: impl FnMut(&gripmap_sim::World, &[SubInfo])) {
         self.actions.resize(self.env.len() * ACTIONS, 0.0);
         self.driver.act(&self.env, &mut self.actions);
         self.p_slippery = self.driver.p_slippery();

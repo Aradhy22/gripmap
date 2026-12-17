@@ -1,8 +1,8 @@
 //! Where do the incidents on dry trips come from? Lists them for A at its setting.
-//!     cargo run --release -p fleet-task --example dry_incidents -- [driver A|F0] [knob] [trips]
-use fleet_task::rules::{A_PARAMS, F0_PARAMS};
-use fleet_task::score::*;
-use fleet_task::*;
+//!     cargo run --release -p gripmap-task --example dry_incidents -- [driver A|F0] [knob] [trips]
+use gripmap_task::rules::{A_PARAMS, F0_PARAMS};
+use gripmap_task::score::*;
+use gripmap_task::*;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

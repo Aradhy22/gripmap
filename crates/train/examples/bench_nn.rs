@@ -1,7 +1,7 @@
 //! Same work as the burn benchmark: actor (80-128-128-2) and critic (90-128-128-1),
 //! forward + backward + Adam on a minibatch of 16384 rows, and inference of 2560 rows.
-use fleet_train::mlp::{Mlp, Workspace};
-use fleet_train::rng::Rng;
+use gripmap_train::mlp::{Mlp, Workspace};
+use gripmap_train::rng::Rng;
 use rayon::prelude::*;
 use std::time::Instant;
 

@@ -1,13 +1,13 @@
 # The benchmark: the mopped-floor task
 
-For someone who has only cloned the repository. Everything here is simulation. The program is `fleet-bench`
-(`crates/bench`); build it with `cargo build --release -p fleet-bench`, run it from the repository root.
+For someone who has only cloned the repository. Everything here is simulation. The program is `gripmap-bench`
+(`crates/bench`); build it with `cargo build --release -p gripmap-bench`, run it from the repository root.
 
 ```
-fleet-bench table --quick            # a few minutes: the published table, measured again on a small part
-fleet-bench table                    # the full table, same worlds and trips as published (about an hour)
-fleet-bench score models/D1.policy   # the whole protocol for one driver
-fleet-bench score --exec "python3 examples/bench/driver.py"
+gripmap-bench table --quick            # a few minutes: the published table, measured again on a small part
+gripmap-bench table                    # the full table, same worlds and trips as published (about an hour)
+gripmap-bench score models/D1.policy   # the whole protocol for one driver
+gripmap-bench score --exec "python3 examples/bench/driver.py"
 ```
 
 ## 1. The task
@@ -38,7 +38,7 @@ yaw rate). The driver chooses a target speed and a small correction of the turn 
 ## 2. Observation and action
 
 All drivers act on the same row of **68 numbers** per robot and step, each scaled to about [-1, 1] (in the code:
-`fleet_task::o`, `crates/task/src/env.rs`). Index, content, scaling:
+`gripmap_task::o`, `crates/task/src/env.rs`). Index, content, scaling:
 
 | Index | Content | Scaling |
 |---|---|---|
@@ -77,7 +77,7 @@ what it covered) **at the caution setting where 1% of trips end with an incident
 
 1. The curve (speed and incidents against the knob) is measured on **validation worlds**: a coarse grid of 11 settings
    with a quarter of the trips, then two refinements of three settings each around the crossing of 1%, each with all
-   10 000 trips (`fleet_task::score::find_setting`).
+   10 000 trips (`gripmap_task::score::find_setting`).
 2. The setting for 1% is read off by interpolation (linear in the knob, and in the logarithm of the incident share
    for the speed). If the curve never crosses 1%, the fastest point at or below 1% is used and the result says that 1% was **not bracketed** (F and E* are like that:
    even at their boldest they stay below 1%).
@@ -85,8 +85,8 @@ what it covered) **at the caution setting where 1% of trips end with an incident
    bootstrap over worlds.
 
 If the test incidents of two drivers differ noticeably, speeds can also be compared at equal test incidents (the phase 5
-results do; `fleet_task::score::speed_at_equal` searches the setting on the test worlds, so it is a comparison and not a score).
-`fleet-bench score` reports the protocol above; the table below also gives the published numbers at the validation-chosen settings.
+results do; `gripmap_task::score::speed_at_equal` searches the setting on the test worlds, so it is a comparison and not a score).
+`gripmap-bench score` reports the protocol above; the table below also gives the published numbers at the validation-chosen settings.
 
 ## 4. Which worlds may be used for what
 
@@ -100,7 +100,7 @@ A world is identified by its split and index; everything in it (hall, floor, rob
 | Harder worlds (extra report) | `Split::Harder`, from 200 000 | as test |
 
 Phase 6a of the project uses further test worlds, `Split::Test` from index 200 000, for its own comparisons; a new
-claim should do the same and not reuse 100 000 to 100 063 once they have been looked at often. `fleet-bench score` writes the
+claim should do the same and not reuse 100 000 to 100 063 once they have been looked at often. `gripmap-bench score` writes the
 worlds it used into the result file, and `"test_worlds_used_for_choosing": false` is true by construction: the setting is fixed
 on validation worlds before the test worlds are touched. (`table` does use the test worlds, to check published numbers, and chooses nothing.)
 
@@ -109,7 +109,7 @@ on validation worlds before the test worlds are touched. (`table` does use the t
 Phase 5 table (`docs/results/phase5/RESULTS.md`), speed in m/s with 95% intervals, incidents per trip; 3 seeds pooled
 where a driver has seeds; settings chosen on validation worlds; test worlds 100 000 to 100 063, 20 000 trips per run:
 
-| Driver | Knows about the floor | Speed (m/s) | Incidents | `fleet-bench table` |
+| Driver | Knows about the floor | Speed (m/s) | Incidents | `gripmap-bench table` |
 |---|---|---|---|---|
 | A, tuned rules | nothing | 0.8640 [0.8613, 0.8664] | 0.93% [0.79, 1.10] | identical |
 | A+, rules and shared map | what other robots reported | 0.9455 [0.9407, 0.9500] | 0.74% [0.65, 0.84] | identical |
@@ -121,7 +121,7 @@ where a driver has seeds; settings chosen on validation worlds; test worlds 100 
 | F0, tuned rules (phase 3) | true grip ahead (not possible on a robot) | 1.111 [1.103, 1.119] | 0.8% [0.6, 1.0] | agrees to the printed digits |
 | F, 3 seeds | true grip ahead (not possible on a robot) | 1.1392 [1.1326, 1.1461] | 0.32% [0.24, 0.43] | identical |
 
-"Identical": `fleet-bench table` ran the same 20 000 trips per run (64 worlds, same setting) and got the same per-world numbers bit for bit (`docs/results/phase6/benchmark_table.txt`).
+"Identical": `gripmap-bench table` ran the same 20 000 trips per run (64 worlds, same setting) and got the same per-world numbers bit for bit (`docs/results/phase6/benchmark_table.txt`).
 The intervals of a pooled line are by bootstrap over seeds and worlds (`compare_p5`), those of F0 over worlds of its one run. Older tables print 3 decimals.
 
 Example of a scored external driver, `examples/bench/driver.py` (reduced run: 16 test worlds, 4 000 test trips, 2 000 trips per validation point): 0.791 m/s [0.782, 0.801] at 1.15% [0.56, 1.83], caution setting 0.426, bracketed. It is slower than A (0.864) and not meant to be good.
@@ -138,15 +138,15 @@ Three ways, from least to most work. All are scored by the same protocol.
 
 **a) A policy file.** Train anything that gives the 68 numbers in and 2 numbers out, export it in the plain format of
 `crates/task/src/policy.rs` (a one-line JSON header, then little-endian `f32`: normalisation, weights, biases; an MLP with tanh), and run
-`fleet-bench score my.policy`. Add `:known` if it needs the true grip ahead (then it is not a driver for a real robot; say so).
-The files in `models/` (`models/README.md`) are examples; `fleet-bench table` scores them.
+`gripmap-bench score my.policy`. Add `:known` if it needs the true grip ahead (then it is not a driver for a real robot; say so).
+The files in `models/` (`models/README.md`) are examples; `gripmap-bench table` scores them.
 
-**b) An external program** (any language). `fleet-bench score --exec "python3 examples/bench/driver.py"`. It reads observations on its
+**b) An external program** (any language). `gripmap-bench score --exec "python3 examples/bench/driver.py"`. It reads observations on its
 standard input and writes actions to its standard output. It sees only the observation row (and the optional window), not the
 environment: no shared map. Protocol version 1, all numbers little-endian:
 
-1. Driver to bench, one text line: `FLEETDRIVER 1 name=NAME window=W grip_known=G` (`W` readings of window, default 0; `G` = 1 only for a driver with the true grip).
-2. Bench to driver, one text line: `FLEETBENCH 1 obs=N actions=2 robots=R hz=10 window=W grip_known=G` with `N = 68 + 13 W`.
+1. Driver to bench, one text line: `GRIPMAPDRIVER 1 name=NAME window=W grip_known=G` (`W` readings of window, default 0; `G` = 1 only for a driver with the true grip).
+2. Bench to driver, one text line: `GRIPMAPBENCH 1 obs=N actions=2 robots=R hz=10 window=W grip_known=G` with `N = 68 + 13 W`.
 3. Then for every step: bench to driver `u32 kind` (1 = step, 2 = end), `u32 step` (0, 1, 2, ...); for a step then `f32[R*N]` (robot 0 first)
    and `f32[R]` reset flags (1.0: this robot was replaced since the last step, clear its memory). The driver answers with `u32 step`
    (the same number) and `f32[R*2]` actions. After kind 2 it exits.
@@ -154,16 +154,16 @@ environment: no shared map. Protocol version 1, all numbers little-endian:
 One batch for all `R` robots per step (R = 640 in the benchmark: 64 worlds of 10). The bench starts a new process for every run (every caution
 setting), so no reset is needed. The caution is in the observation (index 53); the driver decides how to use it. A driver that
 exits, does not answer within `--exec-timeout` seconds (default 30; 60 for the first line), sends a wrong number of bytes, a wrong step
-number or a NaN is killed and `fleet-bench` stops with a message that says which and shows the last lines of the driver's standard error.
-Print your own diagnostics to standard error, never to standard output. `fleet-bench serve models/C1.policy` is the same protocol
+number or a NaN is killed and `gripmap-bench` stops with a message that says which and shows the last lines of the driver's standard error.
+Print your own diagnostics to standard error, never to standard output. `gripmap-bench serve models/C1.policy` is the same protocol
 served by Rust, a reference for what the bench expects. The Python example is `examples/bench/driver.py` (standard library only, about 60 lines); it follows the route with
 a speed profile, knows nothing of the floor and is slower than A (0.79 against 0.86 m/s). A driver in Python at 640 robots is slow
 (the reduced run above took about 4 minutes; a full `score` was not run and is expected to take more than an hour); use `--worlds 16 --val-trips 3000 --test-trips 5000` while developing (and say so when reporting).
 
-**c) Rust.** Implement `fleet_task::Driver` (`fn act(&mut self, env: &TaskEnv, actions: &mut [f32])`), which sees the whole environment
+**c) Rust.** Implement `gripmap_task::Driver` (`fn act(&mut self, env: &TaskEnv, actions: &mut [f32])`), which sees the whole environment
 (`env.obs()`, `env.fresh()`, and for rule drivers `env.view(i)`; the shared map is built from it, `crates/task/src/shared_map.rs`), and
-`fleet_task::score::Family` (a driver as a function of its knob: `driver(knob)`, `caution(knob)`, the range of the knob). Then
-`fleet_task::score::score(&family, &validation, &test, trips)` runs the protocol. Look at `crates/bench/src/driver.rs` (families for rules, policies, the map and processes)
+`gripmap_task::score::Family` (a driver as a function of its knob: `driver(knob)`, `caution(knob)`, the range of the knob). Then
+`gripmap_task::score::score(&family, &validation, &test, trips)` runs the protocol. Look at `crates/bench/src/driver.rs` (families for rules, policies, the map and processes)
 and at `crates/task/src/rules.rs` for a driver written by hand. A driver may use only what the robot has: not `env.oracle`, `env.truth` or `privileged()`,
 unless it says so (as F0 does).
 
@@ -184,7 +184,7 @@ unless it says so (as F0 does).
 
 ## 8. Reproducing the table
 
-`fleet-bench table` runs every published run again at its published setting on the published test worlds and compares trip by trip with the stored per-world numbers
+`gripmap-bench table` runs every published run again at its published setting on the published test worlds and compares trip by trip with the stored per-world numbers
 (`crates/bench/data/phase5_chosen.tsv`, made from `runs/phase5/scores`): on the full run all 17 runs with stored numbers (A, A+, C1-3, D1-3, E1-3 in groups of 1 and of 10, E*, F1-3) were identical, trip for trip, and F0 agreed with the digits that phase 3 printed. Settings: the result files print the caution with 3 decimals only; the exact settings in `crates/bench/src/published.rs` were found by repeating the validation search. The one difference found on the way: with the printed knob of F0 (7.349) instead of its exact value (7.3488717) F0 has 0.73% incidents instead of 0.8% (incidents jump with the knob there: 7.242 gives 1.0%); nothing else needed an explanation.
 `--quick` uses the first 8 of the 64 test worlds and 2 500 trips per run, compares with intervals instead, and prints that it is a quick run.
 How the settings were found, and where the published numbers came from (commands): `crates/bench/data/README.md`.

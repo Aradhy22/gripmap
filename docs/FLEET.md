@@ -16,7 +16,7 @@ train on and reproducible to the bit.
 | Planted errors that the tests missed at first (14) | all caught now |
 | Viewer, 1920 x 1003, high quality | 119 fps with 12 robots, 99 with 20 |
 
-`cargo run --release -p fleet-sim --example fleet_speed`, `--example traffic 12`.
+`cargo run --release -p gripmap-sim --example fleet_speed`, `--example traffic 12`.
 
 The number of robots per hall is a means, not a goal (see `PLAN.md`): training uses about 10
 robots per hall with `robot_contacts: false`, so that they learn about floors, not traffic.

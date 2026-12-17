@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::layout::Layout;
 
 use super::stage::{DriverKind, Plan, Run};
-use fleet_sim::CONTROL_STEP;
+use gripmap_sim::CONTROL_STEP;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Sample {
@@ -48,9 +48,9 @@ pub struct Track {
     pub stop_failed: bool,
     /// When the robot first went beyond the 0.70 m while still moving.
     pub fail_t: Option<f32>,
-    pub trip: Option<fleet_task::Trip>,
+    pub trip: Option<gripmap_task::Trip>,
     /// Trips of the other robots of a pair.
-    pub other_trips: Vec<fleet_task::Trip>,
+    pub other_trips: Vec<gripmap_task::Trip>,
     /// Time at which the trip ended (incident or goal), s.
     pub ended_at: Option<f32>,
 }
@@ -281,7 +281,7 @@ impl Track {
         let f = u - i as f32;
         let (a, b) = (self.samples[i], self.samples[i + 1]);
         let mix = |p: f32, q: f32| p + (q - p) * f;
-        let turn = fleet_sim::robot::wrap_angle(b.yaw - a.yaw);
+        let turn = gripmap_sim::robot::wrap_angle(b.yaw - a.yaw);
         Sample {
             t,
             x: mix(a.x, b.x),

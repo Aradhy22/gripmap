@@ -5,7 +5,7 @@ what is filmed and how, so that every clip can be made again, also with later dr
 
 ## How
 
-`fleet-viewer --film SHOT` renders offline: simulated time advances by exactly one frame at a time,
+`gripmap-viewer --film SHOT` renders offline: simulated time advances by exactly one frame at a time,
 however long a frame takes, so motion is perfectly smooth. Frames go straight to `ffmpeg`.
 
 - 2560 x 1440, 60 frames per second, highest quality; H.264, visually lossless (CRF 14), yuv420p.
@@ -69,4 +69,4 @@ chosen by hand (a fresh mop made E fail its own stop in every seed). It is an il
 stage, not a statistic: the statistic is in `docs/results/phase5/RESULTS.md` (E is 0.041 m/s faster than E-own at
 equal 1% incidents). Sharing does **not** make the first metre safer (RESULTS.md); these clips show a robot slowing
 before a place that another robot has already felt, nothing else. No person steps in for the newcomer.
-`fleet-viewer --film-probe12` repeats the search; `fleet-viewer --stage d|e|e-own [--seed IDX]` runs the same pair live.
+`gripmap-viewer --film-probe12` repeats the search; `gripmap-viewer --stage d|e|e-own [--seed IDX]` runs the same pair live.

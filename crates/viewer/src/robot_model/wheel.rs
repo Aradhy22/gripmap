@@ -4,7 +4,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::prelude::*;
-use fleet_sim::TyreType;
+use gripmap_sim::TyreType;
 
 use super::mesh::{Geo, arc, cap, cylinder, grid, lathe, rounded_box};
 

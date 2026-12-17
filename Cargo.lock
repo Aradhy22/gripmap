@@ -2680,45 +2680,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-bench"
-version = "0.1.0"
-dependencies = [
- "fleet-task",
-]
-
-[[package]]
-name = "fleet-sim"
-version = "0.1.0"
-dependencies = [
- "rayon",
-]
-
-[[package]]
-name = "fleet-task"
-version = "0.1.0"
-dependencies = [
- "fleet-sim",
- "rayon",
-]
-
-[[package]]
-name = "fleet-train"
-version = "0.1.0"
-dependencies = [
- "fleet-task",
- "rayon",
-]
-
-[[package]]
-name = "fleet-viewer"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "fleet-sim",
- "fleet-task",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3013,6 +2974,45 @@ dependencies = [
  "presser",
  "thiserror 2.0.21",
  "windows",
+]
+
+[[package]]
+name = "gripmap-bench"
+version = "0.1.0"
+dependencies = [
+ "gripmap-task",
+]
+
+[[package]]
+name = "gripmap-sim"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+]
+
+[[package]]
+name = "gripmap-task"
+version = "0.1.0"
+dependencies = [
+ "gripmap-sim",
+ "rayon",
+]
+
+[[package]]
+name = "gripmap-train"
+version = "0.1.0"
+dependencies = [
+ "gripmap-task",
+ "rayon",
+]
+
+[[package]]
+name = "gripmap-viewer"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "gripmap-sim",
+ "gripmap-task",
 ]
 
 [[package]]

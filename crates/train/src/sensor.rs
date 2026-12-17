@@ -1,6 +1,6 @@
 //! The grip sensor (phase 4, step 2): recorded drives, two models that estimate from the
 //! robot's own readings the floor grip under it (soft rubber) and its own tyre factors, each
-//! with a variance (Gaussian likelihood), and their export to `fleet_task::model`.
+//! with a variance (Gaussian likelihood), and their export to `gripmap_task::model`.
 //!
 //! * Window model: an MLP on the 68 base values and the last 20 readings (2 s).
 //! * GRU model: a GRU over the base values, with the state kept while the robot lives.
@@ -13,9 +13,9 @@ use crate::mlp::{Mlp, with_buf, with_workspace};
 use crate::optim::Adam;
 use crate::ppo::reduce;
 use crate::rng::Rng;
-use fleet_task::model::{GruPolicy, Model, SENSOR_OUT};
-use fleet_task::policy::{Activation, Layer, Policy};
-use fleet_task::{OBS, WINDOW_FEATURES, o};
+use gripmap_task::model::{GruPolicy, Model, SENSOR_OUT};
+use gripmap_task::policy::{Activation, Layer, Policy};
+use gripmap_task::{OBS, WINDOW_FEATURES, o};
 use rayon::prelude::*;
 
 pub const CLIP: f32 = 10.0;
@@ -584,8 +584,8 @@ pub fn export_parts(
 
 // --- the hindsight sensor (phase 5) --------------------------------------------------------
 
-pub use fleet_task::shared_map::situation_inputs;
-use fleet_task::shared_map::{HIND_HALF, HIND_IN, HIND_ROWS};
+pub use gripmap_task::shared_map::situation_inputs;
+use gripmap_task::shared_map::{HIND_HALF, HIND_IN, HIND_ROWS};
 
 /// Whether step `t` of robot `i` has a full hindsight window inside one life.
 pub fn hind_ok(d: &Drives, i: usize, t: usize) -> bool {

@@ -17,17 +17,17 @@
 //! Writes `DIR/NAME.tsv`: header lines with the setting and summary, then one row per world and
 //! tag (`chosen`, `eq0.01`, ...): trips, sum of speeds, incidents, and the same for trips that
 //! ended after `--settle` seconds of the run.
-use fleet_task::model::{MappedDriver, Model};
-use fleet_task::policy::PolicyFamily;
-use fleet_task::rules::{A_PARAMS, A_PLUS_GRIP, A_PLUS_PARAMS, F0_PARAMS, MapRules, Params};
-use fleet_task::score::*;
-use fleet_task::shared_map::{Dirt, Groups};
-use fleet_task::*;
+use gripmap_task::model::{MappedDriver, Model};
+use gripmap_task::policy::PolicyFamily;
+use gripmap_task::rules::{A_PARAMS, A_PLUS_GRIP, A_PLUS_PARAMS, F0_PARAMS, MapRules, Params};
+use gripmap_task::score::*;
+use gripmap_task::shared_map::{Dirt, Groups};
+use gripmap_task::*;
 use std::io::Write;
 
 struct Mapped {
     name: String,
-    policy: fleet_task::model::MappedPolicy,
+    policy: gripmap_task::model::MappedPolicy,
     groups: Option<usize>,
     dirt: Dirt,
     /// Driver G: announced share, position error and share of false announcements.
@@ -47,7 +47,7 @@ impl Family for Mapped {
         d.config.dirt = self.dirt;
         if let Some(a) = d.announce.as_mut() {
             if let Some(x) = self.ann.0 {
-                a.share = fleet_task::announce::Share::Fixed(x);
+                a.share = gripmap_task::announce::Share::Fixed(x);
             }
             if let Some(x) = self.ann.1 {
                 a.pos_sigma = x;
@@ -77,8 +77,8 @@ impl Family for Mapped {
 
 /// A+: rules with the shared map (the map and the hindsight sensor from `--hind`, `--map`).
 struct APlus {
-    hind: fleet_task::shared_map::Hindsight,
-    map: fleet_task::shared_map::MapParams,
+    hind: gripmap_task::shared_map::Hindsight,
+    map: gripmap_task::shared_map::MapParams,
     groups: usize,
     dirt: Dirt,
 }
@@ -88,7 +88,7 @@ impl Family for APlus {
         "A+".into()
     }
     fn driver(&self, knob: f32) -> Box<dyn Driver> {
-        let cfg = fleet_task::shared_map::MapConfig {
+        let cfg = gripmap_task::shared_map::MapConfig {
             params: self.map,
             dirt: self.dirt,
             groups: Groups::Size(self.groups),
@@ -97,7 +97,7 @@ impl Family for APlus {
         Box::new(MapRules::new(
             Params { a_corner: knob, ..A_PLUS_PARAMS },
             A_PLUS_GRIP,
-            fleet_task::shared_map::SharedMaps::new(cfg, self.hind.clone(), 1),
+            gripmap_task::shared_map::SharedMaps::new(cfg, self.hind.clone(), 1),
         ))
     }
     fn grip_known(&self) -> bool {
@@ -133,7 +133,7 @@ fn main() {
     let mut out = "runs/phase5/scores".to_string();
     let mut equal: Vec<f32> = vec![0.01];
     let mut settle = 200.0f32;
-    let mut first_world = fleet_task::TEST_FIRST;
+    let mut first_world = gripmap_task::TEST_FIRST;
     let mut specs = vec![];
     let mut hind_path = "models/hindsight_sensor.bin".to_string();
     let mut map_text = std::fs::read_to_string("models/map_params.txt").unwrap_or_default();
@@ -190,8 +190,8 @@ fn main() {
             dirt.bad = Some(-6.0);
         }
         let fam: Box<dyn Family> = if file == "rules:A+" {
-            let (hind, base) = fleet_task::shared_map::Hindsight::load(&hind_path).unwrap();
-            let mut map = fleet_task::shared_map::MapParams::parse(&map_text).unwrap();
+            let (hind, base) = gripmap_task::shared_map::Hindsight::load(&hind_path).unwrap();
+            let mut map = gripmap_task::shared_map::MapParams::parse(&map_text).unwrap();
             map.base = base;
             Box::new(APlus { hind, map, groups: val("g").map_or(10, |g| g as usize), dirt })
         } else if let Some(r) = file.strip_prefix("rules:") {

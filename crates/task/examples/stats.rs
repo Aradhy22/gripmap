@@ -1,10 +1,10 @@
 //! Task statistics and the first check: speed against incidents for A and F0 (tuned
 //! parameters), with the share of trips that cross a slippery place and the incident classes.
 //!
-//!     cargo run --release -p fleet-task --example stats
-use fleet_task::rules::{A_PARAMS, F0_PARAMS};
-use fleet_task::score::*;
-use fleet_task::*;
+//!     cargo run --release -p gripmap-task --example stats
+use gripmap_task::rules::{A_PARAMS, F0_PARAMS};
+use gripmap_task::score::*;
+use gripmap_task::*;
 
 fn main() {
     let mut cfg = TaskConfig::validation(48, 10);

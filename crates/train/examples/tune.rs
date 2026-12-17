@@ -1,8 +1,8 @@
 //! Train the point mass with given options and compare the deterministic policy with the
 //! best strategy: `tune --visible true --steps 10000000 --lr_critic 0.0005 ...`
-use fleet_train::config::Config;
-use fleet_train::envs::pointmass::*;
-use fleet_train::runner::run;
+use gripmap_train::config::Config;
+use gripmap_train::envs::pointmass::*;
+use gripmap_train::runner::run;
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();

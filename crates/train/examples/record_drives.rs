@@ -6,10 +6,10 @@
 //!
 //! File: one JSON line, then `robots * steps` rows of `width` little-endian f32, robot by robot.
 //! A row is the 68 base observation values, then the labels (see `LABELS`).
-use fleet_task::model::Model;
-use fleet_task::policy::{Policy, PolicyDriver};
-use fleet_task::rules::{A_PARAMS, BlindRules, Params};
-use fleet_task::*;
+use gripmap_task::model::Model;
+use gripmap_task::policy::{Policy, PolicyDriver};
+use gripmap_task::rules::{A_PARAMS, BlindRules, Params};
+use gripmap_task::*;
 use std::io::Write;
 
 const LABELS: &str =

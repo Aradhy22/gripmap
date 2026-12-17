@@ -2,10 +2,10 @@
 //! the wrong size, wrong step, NaN, says nothing or does not read must give a clear error
 //! within the timeout and never block.
 
-use fleet_bench::protocol::{ExecError, ExecSession, Timeouts};
+use gripmap_bench::protocol::{ExecError, ExecSession, Timeouts};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_fleet-bench");
+const BIN: &str = env!("CARGO_BIN_EXE_gripmap-bench");
 
 fn cmd(mode: &str) -> String {
     format!("{BIN} selftest-driver {mode}")
@@ -109,7 +109,7 @@ fn exit_before_hello() {
 #[test]
 fn garbage_first_line() {
     let e = ExecSession::open(&cmd("garbage"), t(10.0, 1.0)).err().unwrap();
-    assert!(e.to_string().contains("not `FLEETDRIVER 1"), "{e}");
+    assert!(e.to_string().contains("not `GRIPMAPDRIVER 1"), "{e}");
 }
 
 #[test]

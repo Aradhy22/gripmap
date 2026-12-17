@@ -1,6 +1,6 @@
 //! The FR-1 robot as a detailed model built from code.
 //!
-//! Self-contained: needs only Bevy and `fleet_sim`. Build the geometry once per
+//! Self-contained: needs only Bevy and `gripmap_sim`. Build the geometry once per
 //! (detail, tyre, payload) and share it between robots; spawn with [`spawn_robot`].
 //!
 //! Frame: the root sits at the robot centre on the floor, Bevy axes, forward = +X,
@@ -12,7 +12,7 @@ use std::f32::consts::FRAC_PI_2;
 use std::sync::Mutex;
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use fleet_sim::{RobotParams, TyreType};
+use gripmap_sim::{RobotParams, TyreType};
 
 mod body;
 mod details;

@@ -1,9 +1,9 @@
 //! Determinism, disjoint worlds, a follower on dry floor, and the policy file.
 
-use fleet_sim::variety::{self, Split};
-use fleet_task::policy::*;
-use fleet_task::rules::{BlindRules, Params, SeeingRules};
-use fleet_task::*;
+use gripmap_sim::variety::{self, Split};
+use gripmap_task::policy::*;
+use gripmap_task::rules::{BlindRules, Params, SeeingRules};
+use gripmap_task::*;
 use std::collections::HashSet;
 
 fn drive(cfg: TaskConfig, steps: usize, seeing: bool) -> (Vec<f32>, Vec<f32>, Vec<Trip>, f64) {
@@ -168,7 +168,7 @@ fn done_rows_hold_the_final_observation() {
 }
 
 fn random_policy(seed: u64, normalise: bool, activation: Activation) -> Policy {
-    let mut rng = fleet_sim::rng::Rng::new(seed);
+    let mut rng = gripmap_sim::rng::Rng::new(seed);
     let sizes = [OBS, 16, 8, ACTIONS];
     let layers = sizes
         .windows(2)
@@ -204,7 +204,7 @@ fn the_policy_file_round_trips_and_has_the_agreed_header() {
             "{{\"format\":\"fleet_rl_policy\",\"version\":1,\"obs\":{OBS},\"layers\":[16,8],"
         )));
         assert_eq!(Policy::from_bytes(&bytes).unwrap(), p);
-        let path = std::env::temp_dir().join(format!("fleet_task_policy_{norm}.bin"));
+        let path = std::env::temp_dir().join(format!("gripmap_policy_{norm}.bin"));
         p.save(&path).unwrap();
         assert_eq!(Policy::load(&path).unwrap(), p);
         let _ = std::fs::remove_file(path);

@@ -1,8 +1,8 @@
 //! Cost of learning alone: a dummy environment of the real size (2560 robots, 80 observations,
 //! 10 privileged values, 2 actions), a full PPO loop. `throughput [--option value ...]`
-use fleet_train::config::Config;
-use fleet_train::envs::dummy::Dummy;
-use fleet_train::ppo::Trainer;
+use gripmap_train::config::Config;
+use gripmap_train::envs::dummy::Dummy;
+use gripmap_train::ppo::Trainer;
 
 /// CPU seconds used by this process so far (user + system, all threads).
 fn cpu_seconds() -> f64 {

@@ -6,7 +6,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use fleet_sim::{Floor, Surface, rng::Rng};
+use gripmap_sim::{Floor, Surface, rng::Rng};
 
 /// Hall size and height, m.
 pub const HALL: (f32, f32) = (24.0, 16.0);
@@ -20,7 +20,7 @@ pub const RACK_HEIGHT: f32 = 4.5;
 /// Height of the top of each beam level above the floor.
 pub const BEAM_LEVELS: [f32; 2] = [1.5, 3.0];
 
-pub use fleet_sim::hall::Rect;
+pub use gripmap_sim::hall::Rect;
 
 /// Something the robot must not drive into.
 #[derive(Clone, Debug)]
@@ -233,8 +233,8 @@ impl Layout {
     }
 
     /// The hall as the simulation sees it: walls and every solid.
-    pub fn sim_hall(&self) -> fleet_sim::Hall {
-        fleet_sim::Hall::new(HALL, self.solids.iter().map(|s| s.rect).collect())
+    pub fn sim_hall(&self) -> gripmap_sim::Hall {
+        gripmap_sim::Hall::new(HALL, self.solids.iter().map(|s| s.rect).collect())
     }
 }
 

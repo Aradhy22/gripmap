@@ -1,12 +1,12 @@
 //! The task environment seen through a frozen grip sensor (driver D-sensor): the observation
 //! is the base observation plus the features the sensor makes from the robot's own readings
 //! (`SensedPolicy::features`). The sensor keeps a memory per robot that is cleared when the
-//! robot is replaced, exactly as `fleet_task::model::SensedDriver` does when scoring.
+//! robot is replaced, exactly as `gripmap_task::model::SensedDriver` does when scoring.
 
 use crate::env::VecEnv;
 use crate::task_env::TaskVec;
-use fleet_task::OBS;
-use fleet_task::model::{RobotSense, SENSOR_FEATURES, Scratch, SensedPolicy};
+use gripmap_task::OBS;
+use gripmap_task::model::{RobotSense, SENSOR_FEATURES, Scratch, SensedPolicy};
 use rayon::prelude::*;
 
 const W: usize = OBS + SENSOR_FEATURES;
@@ -124,7 +124,7 @@ impl VecEnv for SensedVec {
     fn fresh(&self) -> Option<&[bool]> {
         self.inner.fresh()
     }
-    fn export_rec_policy(&self, actor: &fleet_task::model::GruPolicy) -> Option<Vec<u8>> {
+    fn export_rec_policy(&self, actor: &gripmap_task::model::GruPolicy) -> Option<Vec<u8>> {
         let mut s = self.sensed.clone();
         s.rec = Some(actor.clone());
         Some(s.to_bytes())
@@ -132,7 +132,7 @@ impl VecEnv for SensedVec {
     /// The exported policy is the sensor and the actor together.
     fn export_policy(&self, actor: &crate::policy::Policy) -> Option<Vec<u8>> {
         let mut s = self.sensed.clone();
-        s.actor = fleet_task::policy::Policy::from_bytes(&actor.to_bytes()).ok()?;
+        s.actor = gripmap_task::policy::Policy::from_bytes(&actor.to_bytes()).ok()?;
         Some(s.to_bytes())
     }
 }

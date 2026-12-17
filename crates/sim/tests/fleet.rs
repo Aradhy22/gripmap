@@ -1,14 +1,14 @@
 //! Phase 2: collisions, halls, variety and determinism, checked against hand
 //! calculations where there are any.
 
-use fleet_sim::contact::{Body2, ContactParams, manifold, respond};
-use fleet_sim::hall::{Hall, ROBOT_HALF, ROBOT_RADIUS, Rect};
-use fleet_sim::rng::Rng;
-use fleet_sim::robot::{MAX_ITERATIONS, Robot};
-use fleet_sim::sensors::Imu;
-use fleet_sim::variety::{self, RobotSpec, Split};
-use fleet_sim::world::{RandomDriver, World, WorldConfig, Worlds};
-use fleet_sim::*;
+use gripmap_sim::contact::{Body2, ContactParams, manifold, respond};
+use gripmap_sim::hall::{Hall, ROBOT_HALF, ROBOT_RADIUS, Rect};
+use gripmap_sim::rng::Rng;
+use gripmap_sim::robot::{MAX_ITERATIONS, Robot};
+use gripmap_sim::sensors::Imu;
+use gripmap_sim::variety::{self, RobotSpec, Split};
+use gripmap_sim::world::{RandomDriver, World, WorldConfig, Worlds};
+use gripmap_sim::*;
 use std::f32::consts::PI;
 
 // --- helpers --------------------------------------------------------------
@@ -421,7 +421,7 @@ fn contact_is_stable_for_the_lightest_robot_and_for_a_robot_pressed_by_others() 
                 world
                     .contacts()
                     .iter()
-                    .filter(|c| matches!(c.other, fleet_sim::world::Other::Wall(_)))
+                    .filter(|c| matches!(c.other, gripmap_sim::world::Other::Wall(_)))
                     .map(|c| c.depth)
                     .fold(0.0, f32::max),
             );
@@ -999,7 +999,7 @@ fn step_without_a_wrench_is_bit_identical_to_phase_1() {
                 &floor,
                 time,
                 MAX_STEP,
-                fleet_sim::robot::Wrench::NONE,
+                gripmap_sim::robot::Wrench::NONE,
             );
         }
     }
@@ -1025,7 +1025,7 @@ fn an_outside_force_accelerates_the_robot_as_newton_says() {
     let mass = params.body.mass;
     let inertia = params.body.yaw_inertia;
     let mut robot = Robot::new(params, 0.0, 0.0, 0.0);
-    let wrench = fleet_sim::robot::Wrench { force: (20.0, 0.0), moment: 3.0, height: 0.12 };
+    let wrench = gripmap_sim::robot::Wrench { force: (20.0, 0.0), moment: 3.0, height: 0.12 };
     for _ in 0..100 {
         robot.step_with_wrench([0.0; 4], &floor, 0.0, MAX_STEP, wrench);
     }
@@ -1116,7 +1116,7 @@ fn reset_restores_the_start_of_both_constructors_bit_for_bit() {
 
 #[test]
 fn impossible_worlds_are_refused_with_clear_errors() {
-    use fleet_sim::world::{MAX_START_OVERLAP, Other as O, WorldError};
+    use gripmap_sim::world::{MAX_START_OVERLAP, Other as O, WorldError};
     // Too many robots for a small explicit hall: the error says how many fitted.
     let small = WorldConfig {
         robots: 400,
@@ -1230,7 +1230,7 @@ fn contact_defaults_are_the_documented_table() {
 }
 
 /// A robot pressed `depth` into a wall at x = 6 and sliding along it at `vt`.
-fn pressed(vt: f32, depth: f32) -> (fleet_sim::contact::Response, f32, f32, f32) {
+fn pressed(vt: f32, depth: f32) -> (gripmap_sim::contact::Response, f32, f32, f32) {
     let params = ContactParams {
         stiffness: 200e3,
         damping: 2.0e3,
@@ -1278,7 +1278,7 @@ fn the_moment_of_a_contact_enters_the_yaw_acceleration_the_accelerometer_sees() 
     assert!(cx.abs() > 0.02, "the test needs a centre of mass off the robot centre");
     let mut robot = Robot::new(params, 0.0, 0.0, 0.0);
     let floor = Floor::uniform(10.0, 10.0, Surface::Concrete);
-    let wrench = fleet_sim::robot::Wrench { force: (0.0, 0.0), moment: 5.0, height: 0.12 };
+    let wrench = gripmap_sim::robot::Wrench { force: (0.0, 0.0), moment: 5.0, height: 0.12 };
     robot.step_with_wrench([0.0; 4], &floor, 0.0, MAX_STEP, wrench);
     // The accelerometer at the robot centre, `cx` behind the centre of mass,
     // feels the yaw acceleration times that lever arm, sideways.
@@ -1414,8 +1414,8 @@ fn the_two_motor_sides_have_their_own_constants() {
     // Left wheels (0, 2) and right wheels (1, 3), trimmed differently, spinning
     // at 10 rad/s with 2 A demanded: terminal voltage = R I + Kt n w.
     let mut params = RobotParams::fr1();
-    let left = fleet_sim::motor::MotorTrim { torque: 1.05, resistance: 1.10 };
-    let right = fleet_sim::motor::MotorTrim { torque: 0.95, resistance: 0.90 };
+    let left = gripmap_sim::motor::MotorTrim { torque: 1.05, resistance: 1.10 };
+    let right = gripmap_sim::motor::MotorTrim { torque: 0.95, resistance: 0.90 };
     params.motor_trim = [left, right, left, right];
     let mut robot = Robot::new(params.clone(), 0.0, 0.0, 0.0);
     robot.set_velocity(1.0, 0.0, 0.0);
@@ -1627,7 +1627,9 @@ fn without_robot_contacts_robots_cross_the_same_point_undisturbed() {
     }
     assert!(through.robot(0).x < 10.0 - ROBOT_HALF.0 + 0.01);
     assert!(through.robot(1).x > -10.0 + ROBOT_HALF.0 - 0.01);
-    assert!(through.contacts().iter().all(|c| matches!(c.other, fleet_sim::world::Other::Wall(_))));
+    assert!(
+        through.contacts().iter().all(|c| matches!(c.other, gripmap_sim::world::Other::Wall(_)))
+    );
 }
 
 /// Without puddles the floor is dry at the start and stays dry: no puddles at time zero and

@@ -3,7 +3,7 @@
 //!
 //!     train_sensor --kind window|gru --data DRIVES.bin --out SENSOR.bin [--epochs N] [--seed S]
 //!                  [--gru H] [--hidden H] [--seq L] [--lr x]
-use fleet_train::sensor::*;
+use gripmap_train::sensor::*;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

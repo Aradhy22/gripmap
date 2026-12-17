@@ -2,15 +2,15 @@
 //! when scoring (`MappedDriver`) are the same, through replaced robots, for shared maps, for
 //! maps of single robots and for the oracle map.
 
-use fleet_task::model::*;
-use fleet_task::policy::{Activation, Layer, Policy};
-use fleet_task::shared_map::*;
-use fleet_task::{ACTIONS, Extra, OBS, TaskConfig, TaskEnv};
-use fleet_train::env::VecEnv;
-use fleet_train::mapped_env::{MappedVec, W};
-use fleet_train::rng::Rng;
-use fleet_train::sensed_env::SensedVec;
-use fleet_train::task_env::TaskVec;
+use gripmap_task::model::*;
+use gripmap_task::policy::{Activation, Layer, Policy};
+use gripmap_task::shared_map::*;
+use gripmap_task::{ACTIONS, Extra, OBS, TaskConfig, TaskEnv};
+use gripmap_train::env::VecEnv;
+use gripmap_train::mapped_env::{MappedVec, W};
+use gripmap_train::rng::Rng;
+use gripmap_train::sensed_env::SensedVec;
+use gripmap_train::task_env::TaskVec;
 use std::cell::RefCell;
 
 #[test]
@@ -30,7 +30,7 @@ fn mapped_training_environment_matches_the_exported_driver() {
         normalise: false,
         layers: vec![layer(obs, hidden, s), layer(hidden, out, s)],
     };
-    use fleet_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Share};
+    use gripmap_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Share};
     let g = Some(AnnounceConfig { share: Share::Random, tau: 90.0, ..AnnounceConfig::default() });
     for (mode, groups, announce) in [
         (Mode::Reports, Groups::Size(5), None),
@@ -41,7 +41,7 @@ fn mapped_training_environment_matches_the_exported_driver() {
         let width = W + announce.map_or(0, |_| ANNOUNCE_FEATURES);
         let sensed = SensedPolicy {
             sensor: SensorNet::Window(mlp(OBS + 3 * 13, 10, SENSOR_OUT, 0.2)),
-            fusion: fleet_task::model::Fusion { kappa: 0.0, prior: [-0.2, 0.15, -0.3, 0.2] },
+            fusion: gripmap_task::model::Fusion { kappa: 0.0, prior: [-0.2, 0.15, -0.3, 0.2] },
             actor: mlp(width, 12, ACTIONS, 0.2),
             rec: None,
         };

@@ -122,7 +122,7 @@ actions to 1e-5, so that the viewer, the tests and later an ESP32 can use them.
 
 ## Done-check
 
-1. `cargo run --release -p fleet-task --example score` prints the table for A and F0 on test
+1. `cargo run --release -p gripmap-task --example score` prints the table for A and F0 on test
    worlds, and F0 beats A clearly (at least 15%).
 2. PPO solves two small known problems, then follows routes on a dry floor as well as A.
 3. Policies C and F are trained on the task with 3 seeds each and scored next to A and F0.

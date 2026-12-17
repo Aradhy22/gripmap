@@ -1,7 +1,7 @@
 //! Trace the last steps of the first trip of a robot that ended in a given kind of incident.
 //!     trace WORLD ROBOT_IN_WORLD KIND(Goal|OffRoute|...)
-use fleet_task::rules::*;
-use fleet_task::*;
+use gripmap_task::rules::*;
+use gripmap_task::*;
 use std::collections::VecDeque;
 
 fn main() {

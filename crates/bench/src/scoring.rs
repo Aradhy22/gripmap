@@ -1,7 +1,7 @@
-//! `fleet-bench score`: the whole protocol for one driver, and its result file.
+//! `gripmap-bench score`: the whole protocol for one driver, and its result file.
 
-use fleet_task::score::{self, Family, Point};
-use fleet_task::*;
+use gripmap_task::score::{self, Family, Point};
+use gripmap_task::*;
 
 pub struct ScoreOptions {
     pub threads: usize,
@@ -119,7 +119,7 @@ pub fn to_json(r: &ScoreResult, driver_spec: &str, o: &ScoreOptions) -> String {
         })
         .collect();
     format!(
-        "{{\n  \"fleet_bench_version\": {},\n  \"task\": \"docs/TASK.md (frozen in phase 3)\",\n  \"driver\": {},\n  \"driver_name\": {},\n  \"target_incidents\": {},\n  \"worlds\": {{\n    \"validation\": {{\"split\": \"Test\", \"first_index\": {}, \"worlds\": {}, \"robots_per_world\": {}}},\n    \"test\": {{\"split\": \"Test\", \"first_index\": {}, \"worlds\": {}, \"robots_per_world\": {}}},\n    \"test_worlds_used_for_choosing\": false\n  }},\n  \"trips\": {{\"validation_per_point\": {}, \"test\": {}}},\n  \"setting\": {{\"caution\": {:.5}, \"knob\": {:?}, \"bracketed\": {}, \"validation_speed_at_target\": {:.4}}},\n  \"result\": {{\n    \"trips\": {},\n    \"speed\": {:.4}, \"speed_ci95\": [{:.4}, {:.4}],\n    \"incidents\": {:.5}, \"incidents_ci95\": [{:.5}, {:.5}],\n    \"ci_method\": \"bootstrap over worlds, 1000 rounds\"\n  }},\n  \"curve\": [\n    {}\n  ],\n  \"seconds\": {{\"validation\": {:.0}, \"test\": {:.0}}}\n}}\n",
+        "{{\n  \"gripmap_bench_version\": {},\n  \"task\": \"docs/TASK.md (frozen in phase 3)\",\n  \"driver\": {},\n  \"driver_name\": {},\n  \"target_incidents\": {},\n  \"worlds\": {{\n    \"validation\": {{\"split\": \"Test\", \"first_index\": {}, \"worlds\": {}, \"robots_per_world\": {}}},\n    \"test\": {{\"split\": \"Test\", \"first_index\": {}, \"worlds\": {}, \"robots_per_world\": {}}},\n    \"test_worlds_used_for_choosing\": false\n  }},\n  \"trips\": {{\"validation_per_point\": {}, \"test\": {}}},\n  \"setting\": {{\"caution\": {:.5}, \"knob\": {:?}, \"bracketed\": {}, \"validation_speed_at_target\": {:.4}}},\n  \"result\": {{\n    \"trips\": {},\n    \"speed\": {:.4}, \"speed_ci95\": [{:.4}, {:.4}],\n    \"incidents\": {:.5}, \"incidents_ci95\": [{:.5}, {:.5}],\n    \"ci_method\": \"bootstrap over worlds, 1000 rounds\"\n  }},\n  \"curve\": [\n    {}\n  ],\n  \"seconds\": {{\"validation\": {:.0}, \"test\": {:.0}}}\n}}\n",
         esc(crate::VERSION),
         esc(driver_spec),
         esc(&r.name),

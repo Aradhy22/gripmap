@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use bevy::math::Vec3;
-use fleet_sim::CONTROL_STEP;
+use gripmap_sim::CONTROL_STEP;
 
 use super::camera::{Anchor, Pose, Rig, blocked};
 use super::render::FPS;
@@ -160,7 +160,7 @@ impl Clip {
         .with_age(self.age)
         .with_pair(self.pair.map(|hold| super::stage::Pair {
             hold,
-            seed: fleet_sim::variety::world_seed(0, fleet_sim::Split::Test, self.seed_idx),
+            seed: gripmap_sim::variety::world_seed(0, gripmap_sim::Split::Test, self.seed_idx),
         }))
     }
 

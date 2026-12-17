@@ -10,7 +10,7 @@ pub mod track;
 
 use std::path::PathBuf;
 
-use fleet_sim::TyreType;
+use gripmap_sim::TyreType;
 
 use crate::layout::Layout;
 use stage::{DriverKind, Plan, Run};
@@ -25,7 +25,7 @@ fn drivers() -> Vec<(&'static str, DriverKind)> {
     ]
 }
 
-const FILM_USAGE: &str = "usage: fleet-viewer --film NAME [--panels] [--out DIR] [--size W H] [--frames N] [--stills F1,F2,..]\n       fleet-viewer --film-list | --film-probe";
+const FILM_USAGE: &str = "usage: gripmap-viewer --film NAME [--panels] [--out DIR] [--size W H] [--frames N] [--stills F1,F2,..]\n       gripmap-viewer --film-list | --film-probe";
 
 /// The film command line. Returns the exit code if the arguments were a film command;
 /// `film::render::run` itself never returns normally (the app ends the process).
@@ -132,7 +132,7 @@ pub fn live_sim(kind: &str, idx: u64, layout: &Layout) -> Result<crate::sim::Sim
         "e" => shots::DriverDef::EShared,
         _ => shots::DriverDef::EOwn,
     };
-    let seed = fleet_sim::variety::world_seed(0, fleet_sim::Split::Test, idx);
+    let seed = gripmap_sim::variety::world_seed(0, gripmap_sim::Split::Test, idx);
     let plan = Plan::stop_at(true, stage::START.0, 0.8)
         .with_age(160.0)
         .with_pair(Some(stage::Pair { hold: 6.0, seed }));
@@ -163,7 +163,7 @@ fn probe12() {
         "hold {hold} s; validation world seeds (Split::Test, index 0..{n}); newcomer speed at x = 0 (entry), slowest speed in x -2..0, speed in the stretch, incident"
     );
     for idx in 0..n {
-        let seed = fleet_sim::variety::world_seed(0, fleet_sim::Split::Test, idx);
+        let seed = gripmap_sim::variety::world_seed(0, gripmap_sim::Split::Test, idx);
         let mut line = format!("{idx:3}");
         let mut entries: Vec<(&str, f32, bool)> = Vec::new();
         for (name, kind) in &drivers {
@@ -183,8 +183,8 @@ fn probe12() {
                 nc.iter().filter(|q| (0.0..3.2).contains(&q.x)).map(|q| q.v).collect();
             let mean_in = inside.iter().sum::<f32>() / inside.len().max(1) as f32;
             let scout_ok = tr.stop_distance;
-            let clean = tr.trip.is_some_and(|t| t.incident == fleet_task::Incident::None)
-                && tr.other_trips.iter().all(|t| t.incident == fleet_task::Incident::None)
+            let clean = tr.trip.is_some_and(|t| t.incident == gripmap_task::Incident::None)
+                && tr.other_trips.iter().all(|t| t.incident == gripmap_task::Incident::None)
                 && !tr.stop_failed;
             entries.push((name, entry.map_or(f32::NAN, |q| q.v), clean));
             line.push_str(&format!(
@@ -250,7 +250,7 @@ pub fn probe() {
     // Clearance of the route.
     {
         let st = stage::stage(&layout, Plan::into_stretch(true, 1.0));
-        let mut route = fleet_task::Route::default();
+        let mut route = gripmap_task::Route::default();
         route.build(&st.route, st.passes);
         let min = route.p.iter().map(|p| st.hall.clearance(p.0, p.1)).fold(f32::MAX, f32::min);
         println!("route {:.1} m, least clearance {:.2} m", route.len(), min);
@@ -305,7 +305,7 @@ pub fn probe() {
                 }
                 let trip = run.trip.expect("trip ended");
                 n += 1;
-                fails += (trip.incident == fleet_task::Incident::Stop) as usize;
+                fails += (trip.incident == gripmap_task::Incident::Stop) as usize;
                 worst = worst.max(dist);
                 if k % 5 == 0 {
                     ends.push_str(&format!(

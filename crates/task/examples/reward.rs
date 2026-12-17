@@ -3,10 +3,10 @@
 //! that the best policies span roughly 0.2% to 5% incidents over the caution knob, with 1%
 //! well inside.
 //!
-//!     cargo run --release -p fleet-task --example reward -- [trips per point]
-use fleet_task::rules::{A_PARAMS, F0_PARAMS};
-use fleet_task::score::*;
-use fleet_task::*;
+//!     cargo run --release -p gripmap-task --example reward -- [trips per point]
+use gripmap_task::rules::{A_PARAMS, F0_PARAMS};
+use gripmap_task::score::*;
+use gripmap_task::*;
 
 /// One point of a knob curve: speed, incident share, and the return per trip without the
 /// price of incidents, and the number of incident trips per trip.

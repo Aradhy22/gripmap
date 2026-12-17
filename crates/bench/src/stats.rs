@@ -2,7 +2,7 @@
 //! (so that intervals of the published table can be reproduced): seeds are drawn with replacement,
 //! then worlds with replacement for each drawn seed; 2000 rounds, generator seed 12345.
 
-use fleet_task::{Incident, Trip};
+use gripmap_task::{Incident, Trip};
 
 /// Per world: (trips, sum of trip speeds, incidents).
 pub type Rows = Vec<[f64; 3]>;

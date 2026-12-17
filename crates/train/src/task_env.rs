@@ -1,7 +1,7 @@
-//! Adapter from the mopped-floor task (`fleet_task::TaskEnv`) to `VecEnv`.
+//! Adapter from the mopped-floor task (`gripmap_task::TaskEnv`) to `VecEnv`.
 
 use crate::env::VecEnv;
-use fleet_task::{ACTIONS, Extra, Incident, PRIVILEGED, TaskConfig, TaskEnv, o};
+use gripmap_task::{ACTIONS, Extra, Incident, PRIVILEGED, TaskConfig, TaskEnv, o};
 
 /// 2 s of readings at 10 Hz.
 pub const WINDOW_STEPS: usize = 20;

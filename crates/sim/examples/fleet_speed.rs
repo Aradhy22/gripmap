@@ -1,14 +1,14 @@
 //! How fast are 64 worlds of 40 robots that drive at random and collide?
 //!
-//! `cargo run --release -p fleet-sim --example fleet_speed`
+//! `cargo run --release -p gripmap-sim --example fleet_speed`
 //!
 //! Commands change every 0.5 to 2 s, so robots meet often. Prints, for 1, 4, 8
 //! and 16 threads, robot control steps per second (each is 20 physics steps of
 //! 1 ms), in total and per thread, and the contacts per second. Then one more
 //! single-thread run with timers on says where the time goes.
 
-use fleet_sim::world::{RandomDriver, WorldConfig, Worlds};
-use fleet_sim::{CONTROL_STEP, Split, variety};
+use gripmap_sim::world::{RandomDriver, WorldConfig, Worlds};
+use gripmap_sim::{CONTROL_STEP, Split, variety};
 use std::time::Instant;
 
 /// Resident memory of this process, MB.

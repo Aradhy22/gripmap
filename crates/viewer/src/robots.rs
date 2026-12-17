@@ -6,7 +6,7 @@
 //! sliding reads at a glance from any camera.
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use fleet_sim::TyreType;
+use gripmap_sim::TyreType;
 
 use crate::robot_model::{Look, RobotPose, Status, spawn_robot};
 use crate::sim::Sim;
@@ -159,7 +159,7 @@ fn show_ghost(sim: Res<Sim>, mut bodies: Query<(&Body, &mut Visibility)>) {
     let turn = sim
         .ghost
         .as_ref()
-        .map_or(0.0, |g| fleet_sim::robot::wrap_angle(sim.robot().yaw - g.robot.yaw).abs());
+        .map_or(0.0, |g| gripmap_sim::robot::wrap_angle(sim.robot().yaw - g.robot.yaw).abs());
     let apart = sim.ghost_gap() > GHOST_GAP || turn > GHOST_TURN;
     for (body, mut visibility) in &mut bodies {
         if *body == Body::Ghost {

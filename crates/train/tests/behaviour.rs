@@ -1,12 +1,12 @@
 #![allow(clippy::needless_range_loop)]
 //! Reproducibility, resume, export: the machinery around the learning.
 
-use fleet_train::config::Config;
-use fleet_train::env::VecEnv;
-use fleet_train::envs::{bandit::Bandit, pointmass::PointMass};
-use fleet_train::policy::Policy;
-use fleet_train::ppo::Trainer;
-use fleet_train::rng::Rng;
+use gripmap_train::config::Config;
+use gripmap_train::env::VecEnv;
+use gripmap_train::envs::{bandit::Bandit, pointmass::PointMass};
+use gripmap_train::policy::Policy;
+use gripmap_train::ppo::Trainer;
+use gripmap_train::rng::Rng;
 
 fn small() -> Config {
     Config { seed: 5, horizon: 16, minibatches: 4, epochs: 3, ..Config::default() }
@@ -45,7 +45,7 @@ fn checkpoint_resumes_exactly() {
     for _ in 0..3 {
         tr.iterate(&mut env);
     }
-    let path = std::env::temp_dir().join(format!("fleet_ck_{}.bin", std::process::id()));
+    let path = std::env::temp_dir().join(format!("gripmap_ck_{}.bin", std::process::id()));
     tr.save_checkpoint(&env, path.to_str().unwrap()).unwrap();
     drop(tr);
     drop(env);
@@ -149,11 +149,11 @@ fn bandit_env_conventions() {
 
 #[test]
 fn task_adapter_trains_and_exports() {
-    use fleet_train::task_env::TaskVec;
+    use gripmap_train::task_env::TaskVec;
     let mut env = TaskVec::for_driver("b", 20, 1, 1).unwrap();
     assert_eq!(
         (env.obs_size(), env.privileged_size(), env.action_size()),
-        (fleet_task::OBS, fleet_task::PRIVILEGED, 2)
+        (gripmap_task::OBS, gripmap_task::PRIVILEGED, 2)
     );
     let cfg = Config { seed: 1, horizon: 8, minibatches: 2, epochs: 1, ..Config::default() };
     let mut tr = Trainer::new(cfg, &env);
@@ -171,10 +171,10 @@ fn task_adapter_trains_and_exports() {
     assert!(TaskVec::for_driver("a", 20, 1, 1).is_err());
 }
 
-/// The file is also read by the task crate's own reader (`fleet_task::policy`); same actions.
+/// The file is also read by the task crate's own reader (`gripmap_task::policy`); same actions.
 #[test]
 fn task_crate_reads_the_exported_policy() {
-    use fleet_train::task_env::TaskVec;
+    use gripmap_train::task_env::TaskVec;
     let mut env = TaskVec::for_driver("c", 20, 3, 1).unwrap();
     let cfg = Config { seed: 3, horizon: 8, minibatches: 2, epochs: 1, ..Config::default() };
     let mut tr = Trainer::new(cfg, &env);
@@ -182,7 +182,7 @@ fn task_crate_reads_the_exported_policy() {
         tr.iterate(&mut env);
     }
     let policy = tr.policy();
-    let theirs = fleet_task::policy::Policy::from_bytes(&policy.to_bytes()).unwrap();
+    let theirs = gripmap_task::policy::Policy::from_bytes(&policy.to_bytes()).unwrap();
     let mut mine = vec![0.0f32; 40];
     policy.act(env.obs(), 20, &mut mine);
     let mut scratch = [vec![], vec![]];
@@ -190,7 +190,7 @@ fn task_crate_reads_the_exported_policy() {
     for i in 0..20 {
         let mut out = [0.0f32; 2];
         theirs.act(
-            &env.obs()[i * fleet_task::OBS..(i + 1) * fleet_task::OBS],
+            &env.obs()[i * gripmap_task::OBS..(i + 1) * gripmap_task::OBS],
             &mut out,
             &mut scratch,
         );
@@ -218,7 +218,7 @@ fn train_rec(
     iters: usize,
     threads: usize,
 ) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
-    use fleet_train::task_env::TaskVec;
+    use gripmap_train::task_env::TaskVec;
     let mut env = TaskVec::for_driver("c", 40, 3, threads).unwrap();
     let mut tr = Trainer::new(cfg.clone(), &env);
     for _ in 0..iters {
@@ -290,9 +290,9 @@ fn recurrent_checkpoint_resumes_exactly() {
 /// also with the memory carried over steps and cleared for replaced robots.
 #[test]
 fn task_crate_reads_the_exported_recurrent_policy() {
-    use fleet_task::model::{Model, Scratch};
-    use fleet_train::gru::{RecRef, with_rec_ws};
-    use fleet_train::task_env::TaskVec;
+    use gripmap_task::model::{Model, Scratch};
+    use gripmap_train::gru::{RecRef, with_rec_ws};
+    use gripmap_train::task_env::TaskVec;
     let mut env = TaskVec::for_driver("c", 20, 3, 1).unwrap();
     let mut tr = Trainer::new(rec_cfg(), &env);
     for _ in 0..3 {
@@ -308,7 +308,7 @@ fn task_crate_reads_the_exported_recurrent_policy() {
     let mut sc = Scratch::default();
     let mut worst = 0.0f32;
     let mut cleared = 0;
-    let od = fleet_task::OBS;
+    let od = gripmap_task::OBS;
     for step in 0..60 {
         let fresh: Vec<bool> = env.fresh().unwrap().to_vec();
         let obs: Vec<f32> = env.obs().to_vec();
@@ -345,11 +345,11 @@ fn task_crate_reads_the_exported_recurrent_policy() {
 /// sensor, through replaced robots.
 #[test]
 fn sensed_training_environment_matches_the_exported_driver() {
-    use fleet_task::model::*;
-    use fleet_task::policy::{Activation, Layer, Policy as TaskPolicy};
-    use fleet_task::{ACTIONS, Extra, OBS, TaskConfig, TaskEnv};
-    use fleet_train::sensed_env::SensedVec;
-    use fleet_train::task_env::TaskVec;
+    use gripmap_task::model::*;
+    use gripmap_task::policy::{Activation, Layer, Policy as TaskPolicy};
+    use gripmap_task::{ACTIONS, Extra, OBS, TaskConfig, TaskEnv};
+    use gripmap_train::sensed_env::SensedVec;
+    use gripmap_train::task_env::TaskVec;
     use std::cell::RefCell;
     let rng = RefCell::new(Rng::new(2));
     let layer = |i: usize, o: usize| Layer {

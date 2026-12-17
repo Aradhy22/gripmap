@@ -1,10 +1,10 @@
 //! Version 2 files (GRU drivers, linear sensors, sensed drivers): round trips, version 1 files
 //! still load, and the drivers give the same actions for any number of threads.
 
-use fleet_sim::rng::Rng;
-use fleet_task::model::*;
-use fleet_task::policy::*;
-use fleet_task::*;
+use gripmap_sim::rng::Rng;
+use gripmap_task::model::*;
+use gripmap_task::policy::*;
+use gripmap_task::*;
 
 fn layers(rng: &mut Rng, sizes: &[usize]) -> Vec<Layer> {
     sizes

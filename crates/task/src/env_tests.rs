@@ -2,7 +2,7 @@
 //! observation against hand values, and the absence of a leak of the floor.
 
 use super::*;
-use fleet_sim::rng::Rng;
+use gripmap_sim::rng::Rng;
 
 fn config(varied: bool, known: bool) -> TaskConfig {
     TaskConfig {
@@ -336,7 +336,7 @@ fn the_return_of_a_trip_is_the_sum_of_its_rewards() {
 // --- protective stops ----------------------------------------------------------------------
 
 use crate::mop::{Mop, wet};
-use fleet_sim::Surface;
+use gripmap_sim::Surface;
 
 /// A slot on the dry nominal floor with a straight route from (-8, 0) to (8, 0), and a wet
 /// strip of polished concrete (grip 0.1 for the nominal tyres) between `x0` and `x1`.

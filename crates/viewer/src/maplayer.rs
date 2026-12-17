@@ -1,7 +1,7 @@
 //! The shared floor map as a layer on the floor (key L): per 0.25 m cell the colour is what the
 //! driver's map believes (blue: dry, amber to red: slippery) and the opacity how much is known,
 //! so places nobody has reported are clear and fading reports fade out. It reads the driver's
-//! own map ([`fleet_task::shared_map`]), which is made from reports only, and never the true floor.
+//! own map ([`gripmap_task::shared_map`]), which is made from reports only, and never the true floor.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -9,7 +9,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use fleet_task::shared_map::CELL;
+use gripmap_task::shared_map::CELL;
 
 use crate::sim::Sim;
 

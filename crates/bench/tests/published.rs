@@ -1,8 +1,8 @@
 //! The published settings in the code equal those in the result files, and the bootstrap of the
 //! table reproduces the published intervals from the stored per-world rows.
 
-use fleet_bench::published::{self, ROWS};
-use fleet_bench::stats;
+use gripmap_bench::published::{self, ROWS};
+use gripmap_bench::stats;
 
 #[test]
 fn every_published_run_has_stored_rows_and_a_setting() {

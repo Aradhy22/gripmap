@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write media/README.md from the clips in media/clips and the viewer's clip table."""
 import json, subprocess, os, glob
-BIN = "target/release/fleet-viewer"
+BIN = "target/release/gripmap-viewer"
 info = {}
 for line in subprocess.check_output([BIN, "--film-info"], text=True).splitlines():
     n, shot, drv, what, rate = line.split("\t")
@@ -55,7 +55,7 @@ mechanism on one stage and one seed, not a statistic.**
 - World seed: one of the 40 validation worlds (`Split::Test` indices 0 to 39, none of the test worlds), chosen as the one
   where the newcomer of E-own entered the stretch fastest compared with the newcomer of E: 0.40 m/s faster; over all 40
   seeds the difference was 0.24 to 0.40 m/s, median 0.30; nobody had an incident in any of them
-  (`runs/film/shot12_seeds.txt`, `fleet-viewer --film-probe12`). Mop age and stop place were chosen by hand: with a fresh mop
+  (`runs/film/shot12_seeds.txt`, `gripmap-viewer --film-probe12`). Mop age and stop place were chosen by hand: with a fresh mop
   E failed its own protective stop in every seed (that stage is harder than the average task trip).
 - Same policy for E and E-own (E1, caution 0.396, groups of 2 against a group of one), so that sharing is the only
   difference. D1 (caution 0.577) for the left half of the split screen.

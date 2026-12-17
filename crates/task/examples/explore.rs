@@ -1,7 +1,7 @@
 //! Try generator settings: `explore ACTIVE TURNS GOAL_SLICK SMOOTH_LO SMOOTH_HI [TRIPS]`
-use fleet_task::rules::*;
-use fleet_task::score::*;
-use fleet_task::*;
+use gripmap_task::rules::*;
+use gripmap_task::score::*;
+use gripmap_task::*;
 fn main() {
     let a: Vec<f32> = std::env::args().skip(1).filter_map(|s| s.parse().ok()).collect();
     let mut cfg = TaskConfig::validation(24, 10);

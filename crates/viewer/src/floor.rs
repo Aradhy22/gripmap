@@ -1,7 +1,7 @@
 //! The floor material and its textures, the floor markings and the planar reflection camera.
 //!
 //! One plane covers the hall. Its shader (`assets/shaders/floor.wesl`) reads
-//!  - surface weights and wetness written from `fleet_sim::Floor` (what is seen is what the
+//!  - surface weights and wetness written from `gripmap_sim::Floor` (what is seen is what the
 //!    physics uses),
 //!  - the baked markings and the tyre marks,
 //!  - the image of a second camera that looks at the hall mirrored in the floor.
@@ -21,7 +21,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use fleet_sim::Surface;
+use gripmap_sim::Surface;
 
 use crate::layout::{self, HALL, Layout};
 use crate::look::{MainCamera, Quality, SkyCube, render_scale};

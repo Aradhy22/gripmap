@@ -276,7 +276,7 @@ pub fn map(canvas: &mut Canvas, size: Vec2, sim: &Sim, layout: &Layout, cache: &
     }
 
     let marker =
-        |canvas: &mut Canvas, robot: &fleet_sim::Robot, fill: Rgba, ring: bool, big: f32| {
+        |canvas: &mut Canvas, robot: &gripmap_sim::Robot, fill: Rgba, ring: bool, big: f32| {
             let at = view.at(robot.x, robot.y);
             let half = (Vec2::new(0.38, 0.30) * view.scale * big).max(Vec2::new(3.6, 2.8));
             let half = if fleet { half } else { half.max(Vec2::new(6.0, 4.5)) };

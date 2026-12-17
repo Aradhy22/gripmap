@@ -1,11 +1,11 @@
 //! Scripted traffic: statistics of 10 simulated minutes of a fleet in random halls.
 //!
-//! `cargo run --release -p fleet-sim --example traffic [robots=40] [seeds=10] [minutes=10]`
+//! `cargo run --release -p gripmap-sim --example traffic [robots=40] [seeds=10] [minutes=10]`
 //! Set `TRAFFIC_SVG=1` to write pictures of the final state to target/traffic_debug/.
 
-use fleet_sim::variety::{Split, world_seed};
-use fleet_sim::world::{World, WorldConfig};
-use fleet_sim::{CONTROL_STEP, FleetStats, Traffic};
+use gripmap_sim::variety::{Split, world_seed};
+use gripmap_sim::world::{World, WorldConfig};
+use gripmap_sim::{CONTROL_STEP, FleetStats, Traffic};
 use std::fmt::Write;
 use std::time::Instant;
 

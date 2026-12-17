@@ -1,7 +1,7 @@
 //! Pallets, loads, drums and racks, built into shared meshes.
 
 use bevy::prelude::*;
-use fleet_sim::rng::Rng;
+use gripmap_sim::rng::Rng;
 
 use crate::geometry::{MeshBuilder, Place};
 use crate::layout::{BEAM_LEVELS, RACK_HEIGHT, RackRow};

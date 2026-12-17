@@ -1,6 +1,6 @@
 # Phase 6a: how the results were made
 
-Scripts as they were run from the repository root (working folder `runs/phase6a/`, not in git). Binaries: `cargo build --release -p fleet-train --examples --bins`, copied to `runs/phase6a/bin/`.
+Scripts as they were run from the repository root (working folder `runs/phase6a/`, not in git). Binaries: `cargo build --release -p gripmap-train --examples --bins`, copied to `runs/phase6a/bin/`.
 
 ## train_g.sh
 ```sh

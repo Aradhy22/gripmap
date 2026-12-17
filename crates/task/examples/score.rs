@@ -1,15 +1,15 @@
 //! The table of the main score: speed at 5% incidents, found on validation worlds and
 //! measured on test worlds (and, separately, on Harder worlds), for A, F0 and any policies.
 //!
-//!     cargo run --release -p fleet-task --example score -- [--trips N] [--threads T] \
+//!     cargo run --release -p gripmap-task --example score -- [--trips N] [--threads T] \
 //!         [NAME=FILE[:known] ...]
 //!
 //! A policy file is in the format of `policy.rs`; `:known` gives it the true grip ahead (F).
 
-use fleet_task::policy::PolicyFamily;
-use fleet_task::rules::{A_PARAMS, F0_PARAMS};
-use fleet_task::score::*;
-use fleet_task::*;
+use gripmap_task::policy::PolicyFamily;
+use gripmap_task::rules::{A_PARAMS, F0_PARAMS};
+use gripmap_task::score::*;
+use gripmap_task::*;
 
 fn main() {
     let mut trips = 10_000usize;
@@ -39,8 +39,8 @@ fn main() {
                 let (name, file) = spec.split_once('=').expect("NAME=FILE[:known]");
                 let (file, known) =
                     file.strip_suffix(":known").map_or((file, false), |f| (f, true));
-                let policy =
-                    fleet_task::model::Model::load(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+                let policy = gripmap_task::model::Model::load(file)
+                    .unwrap_or_else(|e| panic!("{file}: {e}"));
                 families.push(Box::new(PolicyFamily {
                     name: name.into(),
                     policy,
@@ -147,5 +147,5 @@ fn main() {
 }
 
 fn test_run(fam: &dyn Family, cfg: &TaskConfig, knob: f32, trips: usize) -> (Score, Vec<Trip>) {
-    fleet_task::score::test(fam, cfg, knob, trips)
+    gripmap_task::score::test(fam, cfg, knob, trips)
 }

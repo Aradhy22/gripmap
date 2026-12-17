@@ -5,7 +5,7 @@
 
 use crate::env::{ACTIONS, Driver, Extra, Incident, TaskConfig, TaskEnv, Trip};
 use crate::rules::{BlindRules, Params, SeeingRules};
-use fleet_sim::rng::Rng;
+use gripmap_sim::rng::Rng;
 
 /// The share of trips with an incident that the score is measured at (1%).
 pub const TARGET: f32 = 0.01;

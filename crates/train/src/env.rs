@@ -41,7 +41,7 @@ pub trait VecEnv {
         None
     }
     /// As `export_policy`, for a recurrent actor.
-    fn export_rec_policy(&self, _actor: &fleet_task::model::GruPolicy) -> Option<Vec<u8>> {
+    fn export_rec_policy(&self, _actor: &gripmap_task::model::GruPolicy) -> Option<Vec<u8>> {
         None
     }
     /// Optional, for the log: `true` where the trip that ended in the last step ended

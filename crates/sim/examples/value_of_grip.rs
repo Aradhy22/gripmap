@@ -2,9 +2,9 @@
 //! with three kinds of knowledge: none, the grip under its wheels, the grip ahead.
 //! The results that shaped the project's task are in docs/PLAN.md.
 //!
-//! `cargo run --release -p fleet-sim --example value_of_grip` (about a minute)
+//! `cargo run --release -p gripmap-sim --example value_of_grip` (about a minute)
 
-use fleet_sim::{CONTROL_STEP, Command, TyreParams, plan, rng::Rng, variety::Split, world::*};
+use gripmap_sim::{CONTROL_STEP, Command, TyreParams, plan, rng::Rng, variety::Split, world::*};
 type P = (f32, f32);
 const G: f32 = 9.81;
 const DS: f32 = 0.1;
@@ -50,7 +50,7 @@ fn smooth(route: &[P], passes: usize) -> (Vec<P>, Vec<f32>) {
         .map(|i| {
             let (a, b, c) = (p[i.saturating_sub(3)], p[i], p[(i + 3).min(n - 1)]);
             let (h1, h2) = ((b.1 - a.1).atan2(b.0 - a.0), (c.1 - b.1).atan2(c.0 - b.0));
-            let d = fleet_sim::robot::wrap_angle(h2 - h1);
+            let d = gripmap_sim::robot::wrap_angle(h2 - h1);
             if i < 3 || i + 3 >= n { 0.0 } else { d / (0.5 * (dist(a, b) + dist(b, c))).max(1e-3) }
         })
         .collect();
@@ -106,7 +106,7 @@ fn run(seed: u64, mode: Mode, a: f32, sc: Scene) -> Option<Out> {
         };
         let q = p[i];
         let h = (rng.range(0.8, 1.8), rng.range(0.8, 1.8));
-        w.floor_mut().fill_rect(q.0, q.1, h.0, h.1, fleet_sim::Surface::Polished);
+        w.floor_mut().fill_rect(q.0, q.1, h.0, h.1, gripmap_sim::Surface::Polished);
         w.floor_mut().spill(q.0, q.1, h.0.max(h.1) * 1.2, 0.0);
     }
     let (mut at, mut integ, mut errs, mut hits, mut vcmd) =

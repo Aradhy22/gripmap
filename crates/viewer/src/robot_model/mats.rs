@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::{math::Affine2, prelude::*};
-use fleet_sim::TyreType;
+use gripmap_sim::TyreType;
 
 use super::Status;
 use super::parts::Mat;

@@ -20,8 +20,8 @@
 
 use crate::env::{MopEvent, PREVIEW, PREVIEW_S, TaskEnv};
 use crate::route::DS;
-use fleet_sim::rng::Rng;
-use fleet_sim::variety::mix;
+use gripmap_sim::rng::Rng;
+use gripmap_sim::variety::mix;
 
 /// Values per robot.
 pub const ANNOUNCE_FEATURES: usize = PREVIEW;

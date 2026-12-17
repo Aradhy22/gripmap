@@ -1,6 +1,6 @@
 //! A route as the driver sees it: evenly spaced points with curvature.
 
-use fleet_sim::robot::wrap_angle;
+use gripmap_sim::robot::wrap_angle;
 
 pub type P = (f32, f32);
 
@@ -15,7 +15,7 @@ pub fn dist(a: P, b: P) -> f32 {
 /// chamfer (both turn the same way, by more than 0.4 rad, less than 1.2 m apart), they are
 /// replaced by the point where the two lines meet. The routes then have sharp corners, which
 /// the smoothing passes round off a little.
-pub fn sharpen(raw: &mut Vec<P>, hall: &fleet_sim::Hall) {
+pub fn sharpen(raw: &mut Vec<P>, hall: &gripmap_sim::Hall) {
     let turn = |a: P, b: P, c: P| {
         let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
         (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1)
@@ -172,7 +172,7 @@ impl Route {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fleet_sim::{Hall, Rect};
+    use gripmap_sim::{Hall, Rect};
 
     /// A chamfered 90 degree corner at (0, 0): in from the left, out upwards.
     fn chamfer() -> Vec<P> {

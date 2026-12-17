@@ -7,9 +7,9 @@
 //! "Before" counts robots that were on the mopped stretch earlier in the run (stretches mopped
 //! before the run started count as not crossed). `--group` is the size of the groups used for
 //! this classification (default 10, whatever the driver shares).
-use fleet_task::model::{MappedDriver, Model};
-use fleet_task::shared_map::Groups;
-use fleet_task::*;
+use gripmap_task::model::{MappedDriver, Model};
+use gripmap_task::shared_map::Groups;
+use gripmap_task::*;
 use std::collections::HashMap;
 
 #[derive(Default, Clone, Copy)]
@@ -42,11 +42,12 @@ fn main() {
         }
         let model = Model::load(file).unwrap();
         let mut cfg = TaskConfig::test(robots / 10, 10);
-        cfg.first_world = get("--first-world", fleet_task::TEST_FIRST);
+        cfg.first_world = get("--first-world", gripmap_task::TEST_FIRST);
         cfg.threads = threads;
         cfg.extra.window = model.window();
         if let Model::Mlp { policy, .. } = &model {
-            cfg.extra = fleet_task::model::extra_for_width(policy.obs).expect("observation width");
+            cfg.extra =
+                gripmap_task::model::extra_for_width(policy.obs).expect("observation width");
         }
         let mut env = TaskEnv::new(cfg);
         env.set_caution(Some(c));
@@ -57,7 +58,7 @@ fn main() {
                     d.config.groups = Groups::Size(g);
                 }
                 if let (Some(x), Some(a)) = (share, d.announce.as_mut()) {
-                    a.share = fleet_task::announce::Share::Fixed(x);
+                    a.share = gripmap_task::announce::Share::Fixed(x);
                 }
                 Box::new(d)
             }

@@ -1,5 +1,5 @@
 [package]
-name = "fleet-train"
+name = "gripmap-train"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -7,10 +7,10 @@ description = "PPO for the fleet task: small networks, hand-written kernels, rep
 
 [dependencies]
 rayon = "1"
-fleet-task = { path = "../task" }
+gripmap-task = { path = "../task" }
 
 [lib]
-name = "fleet_train"
+name = "gripmap_train"
 
 [[bin]]
 name = "train"

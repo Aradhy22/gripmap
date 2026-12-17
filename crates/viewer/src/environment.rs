@@ -10,7 +10,7 @@ use bevy::{
     light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver},
     prelude::*,
 };
-use fleet_sim::rng::Rng;
+use gripmap_sim::rng::Rng;
 
 use crate::geometry::{MeshBuilder, Place};
 use crate::layout::{self, HALL, HEIGHT, Layout, Prop, PropKind};

@@ -17,9 +17,9 @@
 //!
 //!   erasure --driver FILE --c C [--split train|validation] [--worlds 64] [--steps 4500] [--group 10]
 //!           [--first-world N] --variants "NAME:params[@HIND.bin];..."
-use fleet_task::model::{MappedDriver, Model};
-use fleet_task::shared_map::*;
-use fleet_task::*;
+use gripmap_task::model::{MappedDriver, Model};
+use gripmap_task::shared_map::*;
+use gripmap_task::*;
 
 #[derive(Default, Clone)]
 struct Q {
@@ -146,7 +146,7 @@ fn main() {
     let mut first_visit: Vec<Vec<f32>> = vec![];
     for step in 0..steps {
         match (&mut mapped, &mut plain) {
-            (Some(d), _) => fleet_task::Driver::act(d, &env, &mut acts),
+            (Some(d), _) => gripmap_task::Driver::act(d, &env, &mut acts),
             (_, Some(d)) => d.act(&env, &mut acts),
             _ => unreachable!(),
         }

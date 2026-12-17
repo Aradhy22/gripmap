@@ -1,4 +1,4 @@
-# fleet_rl
+# gripmap
 
 Skid-steer robots learning to drive on floors with changing grip, in Rust.
 
@@ -39,13 +39,13 @@ Needs Rust 1.97 or newer from [rustup](https://rustup.rs); the `cargo` packaged 
 
 ```sh
 python3 scripts/fetch_assets.py                         # once: textures and models, 61 MB
-cargo run --release -p fleet-viewer                     # drive with WASD or arrows
-cargo run --release -p fleet-viewer -- --stage e         # two trained robots sharing a floor map (L: map on/off)
-cargo run --release -p fleet-viewer -- --demo --chase   # watch it slide on a puddle
-cargo run --release -p fleet-viewer -- --fleet          # 12 robots in traffic, click one
+cargo run --release -p gripmap-viewer                     # drive with WASD or arrows
+cargo run --release -p gripmap-viewer -- --stage e         # two trained robots sharing a floor map (L: map on/off)
+cargo run --release -p gripmap-viewer -- --demo --chase   # watch it slide on a puddle
+cargo run --release -p gripmap-viewer -- --fleet          # 12 robots in traffic, click one
 cargo test --release                                    # all tests
-cargo run --release -p fleet-sim --example value_of_grip  # is knowing the floor worth it?
-cargo run --release -p fleet-sim --example friction_sweep
+cargo run --release -p gripmap-sim --example value_of_grip  # is knowing the floor worth it?
+cargo run --release -p gripmap-sim --example friction_sweep
 ```
 
 Viewer options: `--payload 0..40`, `--tyre soft|pu75|pu92|pneumatic`,

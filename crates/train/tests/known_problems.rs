@@ -1,11 +1,11 @@
 #![allow(clippy::needless_range_loop)]
 //! PPO on problems with known answers. Release mode only (`cargo test --release`).
 
-use fleet_train::config::Config;
-use fleet_train::envs::{bandit::Bandit, classic::*, pointmass::*};
-use fleet_train::eval::evaluate;
-use fleet_train::policy::Policy;
-use fleet_train::runner::run;
+use gripmap_train::config::Config;
+use gripmap_train::envs::{bandit::Bandit, classic::*, pointmass::*};
+use gripmap_train::eval::evaluate;
+use gripmap_train::policy::Policy;
+use gripmap_train::runner::run;
 
 fn cfg(steps: u64, envs: usize, seed: u64) -> Config {
     Config { steps, envs, seed, print_every: 0, ..Config::default() }
@@ -130,7 +130,7 @@ struct Recall {
     done: Vec<bool>,
     trunc: Vec<bool>,
     fresh: Vec<bool>,
-    rng: fleet_train::rng::Rng,
+    rng: gripmap_train::rng::Rng,
 }
 
 impl Recall {
@@ -145,7 +145,7 @@ impl Recall {
             done: vec![false; n],
             trunc: vec![false; n],
             fresh: vec![true; n],
-            rng: fleet_train::rng::Rng::new(seed),
+            rng: gripmap_train::rng::Rng::new(seed),
         };
         for i in 0..n {
             e.replace(i);
@@ -162,7 +162,7 @@ impl Recall {
     }
 }
 
-impl fleet_train::env::VecEnv for Recall {
+impl gripmap_train::env::VecEnv for Recall {
     fn len(&self) -> usize {
         self.n
     }
@@ -220,7 +220,7 @@ fn recurrent_policy_remembers_across_trips_and_plain_one_cannot() {
     for recurrent in [0usize, 8] {
         let c = Config { recurrent, horizon: 32, hidden: 32, ..cfg(1_500_000, 256, 1) };
         let mut env = Recall::new(256, 1);
-        let mut tr = fleet_train::ppo::Trainer::new(c.clone(), &env);
+        let mut tr = gripmap_train::ppo::Trainer::new(c.clone(), &env);
         let mut last = f64::NAN;
         while tr.steps < c.steps {
             let row = tr.iterate(&mut env);

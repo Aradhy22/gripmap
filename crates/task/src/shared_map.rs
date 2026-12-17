@@ -35,8 +35,8 @@
 use crate::env::{OBS, PREVIEW, PREVIEW_S, TaskEnv, WINDOW_FEATURES, o};
 use crate::policy::{Policy, field};
 use crate::route::DS;
-use fleet_sim::rng::Rng;
-use fleet_sim::world::World;
+use gripmap_sim::rng::Rng;
+use gripmap_sim::world::World;
 
 /// Cell size of the map, m.
 pub const CELL: f32 = 0.25;
@@ -331,7 +331,9 @@ pub struct MapWorld {
 pub fn group_size(groups: Groups, seed: u64) -> usize {
     match groups {
         Groups::Size(g) => g.max(1),
-        Groups::Random => [1, 2, 5, 10][(fleet_sim::variety::mix(seed ^ 0x6772_6F75) % 4) as usize],
+        Groups::Random => {
+            [1, 2, 5, 10][(gripmap_sim::variety::mix(seed ^ 0x6772_6F75) % 4) as usize]
+        }
     }
 }
 
@@ -362,7 +364,7 @@ impl MapWorld {
             due: Vec::new(),
             seq: 0,
             steps: 0,
-            rng: Rng::new(fleet_sim::variety::mix(seed ^ 0x006D_6170)),
+            rng: Rng::new(gripmap_sim::variety::mix(seed ^ 0x006D_6170)),
             sc: [Vec::new(), Vec::new()],
             input: vec![0.0; HIND_IN],
             sel: situation_inputs(),

@@ -1,7 +1,7 @@
 //! Speed at the moment a protective stop is triggered, for stops that failed and for all stops.
 //!     stops FILE[:known] CAUTION
-use fleet_task::policy::{Policy, PolicyDriver};
-use fleet_task::*;
+use gripmap_task::policy::{Policy, PolicyDriver};
+use gripmap_task::*;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

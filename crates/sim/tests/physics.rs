@@ -1,12 +1,12 @@
 //! Checks the simulator against results that can be worked out by hand.
 
-use fleet_sim::battery::{BatteryParams, BatteryState};
-use fleet_sim::motor::MotorState;
-use fleet_sim::rng::Rng;
-use fleet_sim::robot::{GRAVITY, MAX_ITERATIONS, REAR_LEFT};
-use fleet_sim::sensors::{Imu, counts_per_wheel_turn, encoder_counts};
-use fleet_sim::tyre::{Patch, REFERENCE_LOAD};
-use fleet_sim::*;
+use gripmap_sim::battery::{BatteryParams, BatteryState};
+use gripmap_sim::motor::MotorState;
+use gripmap_sim::rng::Rng;
+use gripmap_sim::robot::{GRAVITY, MAX_ITERATIONS, REAR_LEFT};
+use gripmap_sim::sensors::{Imu, counts_per_wheel_turn, encoder_counts};
+use gripmap_sim::tyre::{Patch, REFERENCE_LOAD};
+use gripmap_sim::*;
 
 const OFF: [f32; 4] = [0.0; 4];
 
@@ -1052,7 +1052,7 @@ fn imu_noise_and_offsets_match_the_datasheet() {
 
     let n = 200_000;
     let samples: Vec<_> = (0..n).map(|_| imu.read(&robot, &mut rng)).collect();
-    let stats = |f: fn(&fleet_sim::sensors::ImuReading) -> f32| {
+    let stats = |f: fn(&gripmap_sim::sensors::ImuReading) -> f32| {
         let mean = samples.iter().map(|s| f(s) as f64).sum::<f64>() / n as f64;
         let var = samples.iter().map(|s| (f(s) as f64 - mean).powi(2)).sum::<f64>() / n as f64;
         (mean as f32, var.sqrt() as f32)
@@ -1304,7 +1304,7 @@ fn braking_pushes_current_back_into_the_battery() {
 /// driver: the current is (V_max - Kt n w) / R, even far beyond the limit.
 #[test]
 fn forced_regeneration_current_is_set_by_the_voltage() {
-    use fleet_sim::motor::Drivetrain;
+    use gripmap_sim::motor::Drivetrain;
     let p = fr1();
     let train = Drivetrain { motor: &p.motor, gear: &p.gear };
     let (r, v_max, speed) = (0.299f32, 25.9f32, 30.0f32);

@@ -3,9 +3,9 @@
 //! the mean motor current (the signal a robot could use to sense the floor) and
 //! the hottest winding.
 //!
-//! `cargo run --release -p fleet-sim --example friction_sweep`
+//! `cargo run --release -p gripmap-sim --example friction_sweep`
 
-use fleet_sim::*;
+use gripmap_sim::*;
 
 const SECONDS: f32 = 4.0;
 

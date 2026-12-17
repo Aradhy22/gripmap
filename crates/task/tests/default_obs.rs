@@ -3,7 +3,7 @@
 //! what they were before the observation options were added (phase 4). The checksums were
 //! taken from the code before the change.
 
-use fleet_task::*;
+use gripmap_task::*;
 
 struct Fnv(u64);
 impl Fnv {
@@ -26,7 +26,7 @@ fn checksum(known: bool) -> u64 {
     let cfg = TaskConfig {
         worlds: 2,
         robots_per_world: 5,
-        split: fleet_sim::variety::Split::Test,
+        split: gripmap_sim::variety::Split::Test,
         base_seed: 3,
         grip_known: known,
         ..TaskConfig::default()
@@ -74,7 +74,7 @@ fn extra_options_append_without_changing_the_rest() {
     let base = TaskConfig {
         worlds: 2,
         robots_per_world: 5,
-        split: fleet_sim::variety::Split::Test,
+        split: gripmap_sim::variety::Split::Test,
         base_seed: 3,
         ..TaskConfig::default()
     };
@@ -156,7 +156,7 @@ fn measurement_noise_has_the_requested_size() {
     let base = TaskConfig {
         worlds: 2,
         robots_per_world: 5,
-        split: fleet_sim::variety::Split::Test,
+        split: gripmap_sim::variety::Split::Test,
         base_seed: 3,
         ..TaskConfig::default()
     };

@@ -13,8 +13,8 @@ bracketed, validation speed at 1%). Copied by `make_data.sh` from `runs/phase5/s
 `phase5_table.tsv`: the pooled table of `compare_p5 --tag chosen` (`runs/phase5/compare_chosen.txt`): seeds pooled, intervals by
 bootstrap over seeds and worlds (draws shared by all drivers, generator seed 12345, 2000 rounds), reproduced by `stats.rs`.
 
-F0 is not in phase 5: phase 3, `docs/results/phase3/rules_score.txt` (`cargo run --release -p fleet-task --example score`), knob 7.349,
+F0 is not in phase 5: phase 3, `docs/results/phase3/rules_score.txt` (`cargo run --release -p gripmap-task --example score`), knob 7.349,
 1.111 [1.103, 1.119] m/s at 0.8% [0.6, 1.0].
 
 The result files print the caution with 3 decimals only. The exact setting (a 32-bit float) of every run was found again by repeating
-the validation search (`fleet-bench table --settings-only`); they are in `src/published.rs` (`KNOBS`).
+the validation search (`gripmap-bench table --settings-only`); they are in `src/published.rs` (`KNOBS`).

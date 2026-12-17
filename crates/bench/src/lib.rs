@@ -1,4 +1,4 @@
-//! `fleet-bench`: reproduce the published table and score any driver by the whole protocol.
+//! `gripmap-bench`: reproduce the published table and score any driver by the whole protocol.
 //! See `docs/BENCHMARK.md`.
 
 pub mod driver;

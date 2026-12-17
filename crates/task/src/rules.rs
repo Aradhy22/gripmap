@@ -264,7 +264,7 @@ impl Driver for SeeingRules {
 }
 
 /// The tuned parameters of A and of F0, from
-/// `cargo run --release -p fleet-task --example tune -- 90 2500 1`
+/// `cargo run --release -p gripmap-task --example tune -- 90 2500 1`
 /// (90 parameter sets each, the first half at random, the second half around the best three,
 /// 2500 trips on 24 validation worlds each, at 1% incidents; the best 5 re-measured with
 /// 10 000 trips on 64 other validation worlds, the best of those kept). `a_corner` is the

@@ -1,8 +1,8 @@
 //! How fast is the simulator on one core?
 //!
-//! `cargo run --release -p fleet-sim --example speed`
+//! `cargo run --release -p gripmap-sim --example speed`
 
-use fleet_sim::*;
+use gripmap_sim::*;
 use std::hint::black_box;
 use std::time::Instant;
 

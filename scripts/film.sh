@@ -9,9 +9,9 @@
 set -e
 cd "$(dirname "$0")/.."
 . ~/.cargo/env 2>/dev/null || true
-cargo build --release -p fleet-viewer
+cargo build --release -p gripmap-viewer
 mkdir -p runs/film
-BIN=target/release/fleet-viewer
+BIN=target/release/gripmap-viewer
 OUT=media/clips
 mkdir -p "$OUT" media/stills
 STILLS=0

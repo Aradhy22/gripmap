@@ -1,13 +1,13 @@
 //! Same numbers for any number of threads; an external copy of a built-in driver scores
 //! identically to the built-in one.
 
-use fleet_bench::driver::{self, Spec};
-use fleet_bench::protocol::Timeouts;
-use fleet_bench::published::{Kind, ROWS, Run};
-use fleet_bench::stats::world_rows;
-use fleet_bench::table::{self, TableOptions};
-use fleet_task::score::{self};
-use fleet_task::*;
+use gripmap_bench::driver::{self, Spec};
+use gripmap_bench::protocol::Timeouts;
+use gripmap_bench::published::{Kind, ROWS, Run};
+use gripmap_bench::stats::world_rows;
+use gripmap_bench::table::{self, TableOptions};
+use gripmap_task::score::{self};
+use gripmap_task::*;
 
 fn models() -> String {
     driver::default_models_dir()
@@ -53,7 +53,7 @@ fn score_both(path: &str, known: bool, knob: f32) {
         Timeouts::default(),
     )
     .unwrap();
-    let bin = env!("CARGO_BIN_EXE_fleet-bench");
+    let bin = env!("CARGO_BIN_EXE_gripmap-bench");
     let external = driver::family(
         &Spec::Exec { command: format!("{bin} serve {path}{}", if known { ":known" } else { "" }) },
         2,

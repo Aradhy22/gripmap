@@ -1,14 +1,14 @@
 //! The task environment of drivers E and E*: the base observation, the features of the frozen
 //! grip sensor ([`SensedVec`]) and the values of the shared map ([`SharedMaps`]) for the
 //! 12 points of the route ahead. The maps are updated once after every step, the same way
-//! `fleet_task::model::MappedDriver` does when scoring.
+//! `gripmap_task::model::MappedDriver` does when scoring.
 
 use crate::env::VecEnv;
 use crate::sensed_env::SensedVec;
-use fleet_task::OBS;
-use fleet_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Announcer};
-use fleet_task::model::{MappedPolicy, SENSOR_FEATURES};
-use fleet_task::shared_map::{Hindsight, MAP_FEATURES, MapConfig, SharedMaps};
+use gripmap_task::OBS;
+use gripmap_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Announcer};
+use gripmap_task::model::{MappedPolicy, SENSOR_FEATURES};
+use gripmap_task::shared_map::{Hindsight, MAP_FEATURES, MapConfig, SharedMaps};
 use rayon::prelude::*;
 
 pub const W: usize = OBS + SENSOR_FEATURES + MAP_FEATURES;
@@ -135,10 +135,10 @@ impl VecEnv for MappedVec {
     }
     fn export_policy(&self, actor: &crate::policy::Policy) -> Option<Vec<u8>> {
         let mut sensed = self.inner.sensed.clone();
-        sensed.actor = fleet_task::policy::Policy::from_bytes(&actor.to_bytes()).ok()?;
+        sensed.actor = gripmap_task::policy::Policy::from_bytes(&actor.to_bytes()).ok()?;
         let mut map = self.maps.cfg;
         // The file holds the training values; scoring sets groups and dirt itself.
-        map.groups = fleet_task::shared_map::MapConfig::default().groups;
+        map.groups = gripmap_task::shared_map::MapConfig::default().groups;
         Some(
             MappedPolicy {
                 sensed,

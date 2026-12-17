@@ -9,14 +9,14 @@
 //! time only, so results do not depend on the number of threads, on the order of worlds, or
 //! on what the other robots do.
 
-use fleet_sim::floor::Floor;
-use fleet_sim::hall::Hall;
-use fleet_sim::rng::Rng;
-use fleet_sim::robot::{Robot, wrap_angle};
-use fleet_sim::tyre::{TyreParams, TyreType};
-use fleet_sim::variety::{self, RobotSpec, Split};
-use fleet_sim::world::{Other, World, WorldConfig};
-use fleet_sim::{CONTROL_STEP, Command, Planner, Surface};
+use gripmap_sim::floor::Floor;
+use gripmap_sim::hall::Hall;
+use gripmap_sim::rng::Rng;
+use gripmap_sim::robot::{Robot, wrap_angle};
+use gripmap_sim::tyre::{TyreParams, TyreType};
+use gripmap_sim::variety::{self, RobotSpec, Split};
+use gripmap_sim::world::{Other, World, WorldConfig};
+use gripmap_sim::{CONTROL_STEP, Command, Planner, Surface};
 
 use crate::mop::Mops;
 use crate::route::{DS, P, Route, dist};
@@ -520,13 +520,13 @@ struct Slot {
 }
 
 fn nominal_spec(rng: &mut Rng) -> RobotSpec {
-    let mut params = fleet_sim::RobotParams::fr1().with_tyre(TyreType::SoftRubber);
+    let mut params = gripmap_sim::RobotParams::fr1().with_tyre(TyreType::SoftRubber);
     params.tyre.wear = 1.0;
     RobotSpec {
         params,
         delay_steps: 0,
         charge: 1.0,
-        imu: fleet_sim::sensors::Imu::new(1.0 / CONTROL_STEP, rng),
+        imu: gripmap_sim::sensors::Imu::new(1.0 / CONTROL_STEP, rng),
     }
 }
 
@@ -968,7 +968,7 @@ impl Slot {
     fn recondition(&mut self, i: usize) {
         let spec = self.world.spec(i).clone();
         let r = self.world.robot_mut(i);
-        r.battery = fleet_sim::battery::BatteryState::new(&spec.params.battery, spec.charge);
+        r.battery = gripmap_sim::battery::BatteryState::new(&spec.params.battery, spec.charge);
         for m in &mut r.motors {
             m.winding_temp = spec.params.motor.ambient_temp as f64;
             m.housing_temp = spec.params.motor.ambient_temp as f64;

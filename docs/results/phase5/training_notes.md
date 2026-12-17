@@ -1,6 +1,6 @@
 # Phase 5: how the results were made
 
-Scripts as they were run (working folder `runs/phase5/`, not in git). Binaries: `cargo build --release -p fleet-train -p fleet-task --examples --bins`.
+Scripts as they were run (working folder `runs/phase5/`, not in git). Binaries: `cargo build --release -p gripmap-train -p gripmap-task --examples --bins`.
 
 Map parameters chosen on training worlds: `tau=60,sigma=0.25,gain=1.5,clip=5,prior=0.12,info0=3`
 

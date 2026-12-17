@@ -111,7 +111,7 @@ second cue such as an icon, word or position.
 
 ## Shared floor map (phase 5)
 
-`fleet-viewer --stage d|e|e-own [--seed IDX]` runs two robots on the film's stage with trained drivers (D, E with
+`gripmap-viewer --stage d|e|e-own [--seed IDX]` runs two robots on the film's stage with trained drivers (D, E with
 robots in groups of two, E-own with a group of one); the keys drive nothing, `[ ]` choose the robot and the dashboard
 follows it. **L** switches the map layer on the floor: per 0.25 m cell the colour is the believed probability of
 slippery floor (blue dry, amber to red slippery) and the opacity how much is known, so unreported places are clear and the

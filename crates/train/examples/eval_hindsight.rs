@@ -4,10 +4,10 @@
 //! alarms, and the share of slippery moments with evidence above 2 (odds 7 times the base rate).
 //!
 //!     eval_hindsight --data VAL.bin --hind HIND.bin --live SENSOR.bin
-use fleet_task::model::{Scratch, SensorNet};
-use fleet_task::shared_map::{HIND_IN, Hindsight};
-use fleet_task::{OBS, WINDOW_FEATURES, o};
-use fleet_train::sensor::*;
+use gripmap_task::model::{Scratch, SensorNet};
+use gripmap_task::shared_map::{HIND_IN, Hindsight};
+use gripmap_task::{OBS, WINDOW_FEATURES, o};
+use gripmap_train::sensor::*;
 
 const SITS: [&str; 6] =
     ["steady straight", "turning", "accelerating", "braking", "protective stop", "at rest"];
@@ -51,7 +51,7 @@ fn main() {
     let (hind, base) = Hindsight::load(&get("--hind")).unwrap();
     let live = SensorNet::from_bytes(&std::fs::read(get("--live")).unwrap()).unwrap();
     let base_logit = (base / (1.0 - base)).ln();
-    let (sel, mut tmp) = (fleet_task::shared_map::situation_inputs(), Vec::new());
+    let (sel, mut tmp) = (gripmap_task::shared_map::situation_inputs(), Vec::new());
     let ev_thr = 2.0;
     let mut acc = vec![[A::default(); 2]; SITS.len() + 1];
     let (mut x, mut sc, mut sc2) =

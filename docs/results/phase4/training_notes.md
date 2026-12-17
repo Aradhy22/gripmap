@@ -14,7 +14,7 @@ Binaries used for runs are copied to runs/phase4/bin/ so that rebuilding does no
 ## Step 1 (bounds): runs/phase4/run_step1.sh  -> h1, r1, hr1 (logs h1.csv/.out, policies h1.policy ...), times in times.txt
   Command per run: runs/phase4/bin/train_s1 --driver {h,r,hr} --seed 1 --steps 150000000 --horizon 128 --minibatches 16 --print_every 10 --checkpoint_every 20 --log ... --checkpoint ... --export ...
 
-## Step 2 / 3 code (all with tests, `cargo test --release -p fleet-task -p fleet-train`)
+## Step 2 / 3 code (all with tests, `cargo test --release -p gripmap-task -p gripmap-train`)
 - crates/train/src/gru.rs: GRU layer + `RecNet`/`RecRef` (GRU then MLP on [input, state]); finite-difference tests, composition test.
 - crates/train/src/ppo_rec.rs + ppo.rs: recurrent actor (`--recurrent H`): rollout carries states, cleared where `VecEnv::fresh()`;
   update by whole robots x horizon (BPTT from the stored state), critic unchanged (MLP with privileged inputs).
@@ -27,7 +27,7 @@ Binaries used for runs are copied to runs/phase4/bin/ so that rebuilding does no
   the environment when it is replaced (same `RobotSpec`); so a replaced robot has the same properties but lost its memory.
 - CPU note: I ran recording and sensor training with 4-6 threads while a PPO job was running (results do not depend on it, only wall time).
 
-## Step 1 results so far (validation worlds, score_p4 --validation-only --trips 10000; speed at 1% by the interpolation of fleet_task::score)
+## Step 1 results so far (validation worlds, score_p4 --validation-only --trips 10000; speed at 1% by the interpolation of gripmap_task::score)
 - C (phase 3 policies, recomputed from score_c*.txt by runs/phase4/val_at_1pct.py -> val_C_F_phase3.txt): C1 0.9294 (c .770), C2 0.9203 (c .798), C3 0.9166 (c .899); mean 0.922, sd 0.0067.
 - H1: 1.1155 at c = 0.395 (runs/phase4/val_h1.txt). Training time 1801 s (slowed by side jobs).
 Commands: `runs/phase4/bin/score_p4 --validation-only --trips 10000 --threads 6 NAME=runs/phase4/NAME.policy:{here|robot|hr}`

@@ -12,9 +12,9 @@
 //! the constant that is removed), calibration by bins, share of the floor ahead that is known,
 //! share of slippery points that the map flags (p > 0.5) and of dry points it flags falsely, and
 //! for entries of a slippery stretch into the view (5 m ahead) the share that the map flagged.
-use fleet_task::model::Model;
-use fleet_task::shared_map::*;
-use fleet_task::*;
+use gripmap_task::model::Model;
+use gripmap_task::shared_map::*;
+use gripmap_task::*;
 
 #[derive(Default, Clone)]
 struct Q {

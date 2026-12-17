@@ -1,4 +1,4 @@
-//! Score trained policies like `fleet-task`'s `score` example, but for policy families:
+//! Score trained policies like `gripmap-task`'s `score` example, but for policy families:
 //! the knob is the fixed caution c (knob = 1 - c), the curve over c is measured on validation
 //! worlds, the setting for 1% is chosen there, and a curve that never crosses 1% is reported
 //! as such (then the fastest point at or below 1% is used).
@@ -6,10 +6,10 @@
 //!     score_policies [--probe] [--trips N] [--test-trips N] [--threads T] NAME=FILE[:known] ...
 //!
 //! `--probe` uses validation worlds only (what the policy does at c = 0, 0.5, 1).
-use fleet_task::model::Model;
-use fleet_task::policy::PolicyFamily;
-use fleet_task::score::*;
-use fleet_task::*;
+use gripmap_task::model::Model;
+use gripmap_task::policy::PolicyFamily;
+use gripmap_task::score::*;
+use gripmap_task::*;
 
 fn main() {
     let (mut trips, mut n_test, mut threads, mut probe) =
@@ -163,8 +163,8 @@ fn main() {
                 );
             }
         } else {
-            let (on_test, test_trips) = fleet_task::score::test(fam, &test_cfg, knob, n_test);
-            let (on_harder, _) = fleet_task::score::test(fam, &harder, knob, n_test);
+            let (on_test, test_trips) = gripmap_task::score::test(fam, &test_cfg, knob, n_test);
+            let (on_harder, _) = gripmap_task::score::test(fam, &harder, knob, n_test);
             let equal = speed_at_equal(fam, &test_cfg, TARGET, n_test / 2);
             println!(
                 "  test classes start/corner/goal/touch/time/stop/other {:.4?}",

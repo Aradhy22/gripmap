@@ -1,19 +1,19 @@
-use fleet_bench::driver::{self, ExecFailure, Spec};
-use fleet_bench::protocol::{Misbehave, Timeouts, serve};
-use fleet_bench::{scoring, table};
+use gripmap_bench::driver::{self, ExecFailure, Spec};
+use gripmap_bench::protocol::{Misbehave, Timeouts, serve};
+use gripmap_bench::{scoring, table};
 use std::io::Write;
 
 const USAGE: &str = "\
-fleet-bench: the benchmark of the mopped-floor task (docs/BENCHMARK.md)
+gripmap-bench: the benchmark of the mopped-floor task (docs/BENCHMARK.md)
 
-  fleet-bench table [--quick] [--threads N] [--out FILE] [--models DIR] [--only NAME,...] [--trips N] [--revalidate]
+  gripmap-bench table [--quick] [--threads N] [--out FILE] [--models DIR] [--only NAME,...] [--trips N] [--revalidate]
       Measure the published results table again and say whether each line agrees.
-  fleet-bench score DRIVER [--threads N] [--out FILE] [--val-trips N] [--test-trips N] [--worlds N] [--exec-timeout S]
-  fleet-bench score --exec \"python3 my_driver.py\" [...]
+  gripmap-bench score DRIVER [--threads N] [--out FILE] [--val-trips N] [--test-trips N] [--worlds N] [--exec-timeout S]
+  gripmap-bench score --exec \"python3 my_driver.py\" [...]
       The whole protocol: caution curve on validation worlds, setting for 1% incidents, one run on test worlds.
       DRIVER: A, F0, A+ (built in), or a policy file FILE[:known][:gN].
-  fleet-bench serve FILE[:known]      host a policy file as an external driver (protocol check, reference)
-  fleet-bench selftest-driver MODE    drivers that misbehave on purpose (for the tests)
+  gripmap-bench serve FILE[:known]      host a policy file as an external driver (protocol check, reference)
+  gripmap-bench selftest-driver MODE    drivers that misbehave on purpose (for the tests)
 ";
 
 fn main() {
@@ -189,7 +189,7 @@ fn cmd_serve(a: &[String]) -> Result<(), String> {
 
 /// Drivers that fail in one defined way (hello and then): used by the tests.
 fn selftest(mode: &str) -> Result<(), String> {
-    use fleet_bench::protocol::Hello;
+    use gripmap_bench::protocol::Hello;
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     let hello = Hello { name: format!("selftest_{mode}"), window: 0, grip_known: false };

@@ -5,11 +5,11 @@
 //! grip (`mu_slick`, `p_unknown`). The map is the fitted one (reports of all 10 robots).
 //!
 //!     tune_aplus HIND.bin "map params" [sets] [trips] [seed]
-use fleet_sim::rng::Rng;
-use fleet_task::rules::{A_PLUS_GRIP_START, F0_PARAMS, MapGrip, MapRules, Params};
-use fleet_task::score::*;
-use fleet_task::shared_map::{Groups, Hindsight, MapConfig, MapParams, SharedMaps};
-use fleet_task::*;
+use gripmap_sim::rng::Rng;
+use gripmap_task::rules::{A_PLUS_GRIP_START, F0_PARAMS, MapGrip, MapRules, Params};
+use gripmap_task::score::*;
+use gripmap_task::shared_map::{Groups, Hindsight, MapConfig, MapParams, SharedMaps};
+use gripmap_task::*;
 use std::sync::Mutex;
 
 /// Search ranges of the parameters other than the knob: (low, high, geometric).

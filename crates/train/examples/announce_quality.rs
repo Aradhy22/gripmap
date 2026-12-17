@@ -4,10 +4,10 @@
 //! announcement predicts slippery floor best. Robots are driven by an E policy (its own map).
 //!
 //!   announce_quality --driver FILE --c C [--split train|validation] [--worlds 64] [--steps 4500]
-use fleet_task::announce::*;
-use fleet_task::model::{MappedDriver, Model};
-use fleet_task::shared_map::Groups;
-use fleet_task::*;
+use gripmap_task::announce::*;
+use gripmap_task::model::{MappedDriver, Model};
+use gripmap_task::shared_map::Groups;
+use gripmap_task::*;
 
 const TAUS: [f32; 7] = [30.0, 60.0, 120.0, 240.0, 480.0, 1000.0, 1e9];
 const SHARES: [f32; 3] = [0.0, 0.5, 1.0];

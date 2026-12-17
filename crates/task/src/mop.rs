@@ -6,11 +6,11 @@
 //! wet at any time on average, so that the share of slick floor does not depend on how
 //! long this world's floor takes to dry.
 
-use fleet_sim::Planner;
-use fleet_sim::floor::{Floor, Surface};
-use fleet_sim::hall::Hall;
-use fleet_sim::rng::Rng;
-use fleet_sim::variety::mix;
+use gripmap_sim::Planner;
+use gripmap_sim::floor::{Floor, Surface};
+use gripmap_sim::hall::Hall;
+use gripmap_sim::rng::Rng;
+use gripmap_sim::variety::mix;
 
 /// Length of a mopped stretch along the aisle, m.
 pub const LENGTH: (f32, f32) = (1.6, 3.6);

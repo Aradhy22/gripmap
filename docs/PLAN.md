@@ -1,4 +1,4 @@
-# fleet_rl plan
+# gripmap plan
 
 ## Goal
 
@@ -64,7 +64,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 ## Findings so far
 
 Robot: FR-1, specified in `docs/ROBOT.md`. All from
-`cargo run --release -p fleet-sim --example friction_sweep` (S-bend, 1 rad/s, 4 s):
+`cargo run --release -p gripmap-sim --example friction_sweep` (S-bend, 1 rad/s, 4 s):
 
 - **Speed decides how much grip matters.** Wet polished floor moves the empty robot
   0.15 m off the dry path at 0.3 m/s, 1.63 m at 1.0 m/s and 3.42 m at 1.5 m/s.

@@ -9,7 +9,7 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use fleet_sim::{floor::Surface, world::Other};
+use gripmap_sim::{floor::Surface, world::Other};
 
 use super::kit::*;
 use crate::layout::Layout;
@@ -190,7 +190,7 @@ pub fn refresh(
                 let oracle = env.oracle(0);
                 let n = view.route.p.len();
                 let slick = (view.at..(view.at + 25).min(n))
-                    .any(|i| oracle.route_grip(view.route, i) < fleet_task::SLICK_GRIP);
+                    .any(|i| oracle.route_grip(view.route, i) < gripmap_task::SLICK_GRIP);
                 ("F  Learned, knows the floor ahead", Gauge::Knows(slick))
             }
             _ => ("Fixed speed, does not know the floor", Gauge::CannotTell),

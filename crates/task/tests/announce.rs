@@ -1,7 +1,7 @@
 //! Phase 6a: the announcements of mopped stretches (docs/PHASE6.md).
 
-use fleet_task::announce::*;
-use fleet_task::*;
+use gripmap_task::announce::*;
+use gripmap_task::*;
 
 fn env(worlds: usize) -> TaskEnv {
     TaskEnv::new(TaskConfig { worlds, ..TaskConfig::default() })

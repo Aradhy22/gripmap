@@ -1,9 +1,9 @@
 //! The shared map (docs/SHARED_MAP.md): where information comes from, delays, groups, memory of
 //! replaced robots, and results that do not depend on the number of threads.
 
-use fleet_task::policy::{Activation, Layer, Policy};
-use fleet_task::shared_map::*;
-use fleet_task::*;
+use gripmap_task::policy::{Activation, Layer, Policy};
+use gripmap_task::shared_map::*;
+use gripmap_task::*;
 
 const W: usize = OBS;
 
@@ -174,10 +174,10 @@ fn the_map_changes_only_through_reports_and_oracle_needs_the_floor() {
     run(&mut mw, 3, 200, |_, _| false, |_, _| false, |_, _| {});
     assert_eq!(mw.cells_with_info(), 0);
     // In report mode the oracle update does nothing.
-    let world = fleet_sim::world::World::new(fleet_sim::world::WorldConfig {
+    let world = gripmap_sim::world::World::new(gripmap_sim::world::WorldConfig {
         robots: 3,
         seed: 3,
-        split: fleet_sim::variety::Split::Train,
+        split: gripmap_sim::variety::Split::Train,
         hall: None,
         robot_contacts: false,
         puddles: false,
@@ -264,8 +264,8 @@ fn features_are_unknown_in_an_empty_map() {
     }
 }
 
-fn mapped_policy() -> fleet_task::model::MappedPolicy {
-    use fleet_task::model::{MappedPolicy, Model, SENSOR_FEATURES};
+fn mapped_policy() -> gripmap_task::model::MappedPolicy {
+    use gripmap_task::model::{MappedPolicy, Model, SENSOR_FEATURES};
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/D1.policy");
     let Model::Sensed(mut sensed) = Model::load(path).unwrap() else { panic!("D1 is sensed") };
     let n = OBS + SENSOR_FEATURES + MAP_FEATURES;
@@ -290,7 +290,7 @@ fn mapped_policy() -> fleet_task::model::MappedPolicy {
 
 #[test]
 fn a_mapped_policy_survives_a_file_and_drives_the_same_with_any_threads() {
-    use fleet_task::model::{MappedDriver, Model};
+    use gripmap_task::model::{MappedDriver, Model};
     let m = mapped_policy();
     let bytes = m.to_bytes();
     let Model::Mapped(back) = Model::from_bytes(&bytes).unwrap() else { panic!("kind") };
@@ -361,8 +361,8 @@ const PINNED: [u64; 4] =
 
 #[test]
 fn a_driver_g_file_roundtrips_and_drives_the_same_with_any_threads() {
-    use fleet_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Share};
-    use fleet_task::model::{MappedDriver, Model, SENSOR_FEATURES};
+    use gripmap_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Share};
+    use gripmap_task::model::{MappedDriver, Model, SENSOR_FEATURES};
     let mut m = mapped_policy();
     let n = OBS + SENSOR_FEATURES + MAP_FEATURES + ANNOUNCE_FEATURES;
     m.sensed.actor = Policy {

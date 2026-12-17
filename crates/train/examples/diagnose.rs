@@ -9,8 +9,8 @@
 //!      steering correction.
 //!
 //!     diagnose [--robots N] [--steps T] [--threads K] NAME=FILE:c ...
-use fleet_task::model::Model;
-use fleet_task::*;
+use gripmap_task::model::Model;
+use gripmap_task::*;
 
 struct Run {
     name: String,
@@ -43,7 +43,8 @@ fn main() {
         cfg.threads = threads;
         cfg.extra = Extra { window: model.window(), ..Extra::default() };
         if let Model::Mlp { policy, .. } = &model {
-            cfg.extra = fleet_task::model::extra_for_width(policy.obs).expect("observation width");
+            cfg.extra =
+                gripmap_task::model::extra_for_width(policy.obs).expect("observation width");
         }
         let mut env = TaskEnv::new(cfg);
         env.set_caution(Some(c));

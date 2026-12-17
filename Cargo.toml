@@ -18,5 +18,5 @@ debug = false
 # The physics is a small crate whose hot loop is in one function: compile it as
 # one unit. Bevy and the other dependencies keep their default settings, so
 # rebuilding them does not get slower.
-[profile.release.package.fleet-sim]
+[profile.release.package.gripmap-sim]
 codegen-units = 1

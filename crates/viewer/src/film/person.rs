@@ -130,7 +130,7 @@ impl PersonPlan {
         let mut clock = SIDE * w;
         let mut walking = if w > 0.0 && w < 1.0 { 1.0 } else { 0.0 };
         let turn = smooth01((t - arrived) / 0.5);
-        let mut yaw = yaw_in + fleet_sim::robot::wrap_angle(yaw_face - yaw_in) * turn;
+        let mut yaw = yaw_in + gripmap_sim::robot::wrap_angle(yaw_face - yaw_in) * turn;
         match self.fail {
             Some(f) => {
                 // Steps back, still facing the robot, as it passes the limit.
@@ -160,7 +160,7 @@ impl PersonPlan {
                     clock = SIDE + SIDE * u;
                     walking = if u > 0.0 && u < 1.0 { 1.0 } else { 0.0 };
                     let to = smooth01((t - l0) / 0.35);
-                    yaw = yaw_face + fleet_sim::robot::wrap_angle(yaw_out - yaw_face) * to;
+                    yaw = yaw_face + gripmap_sim::robot::wrap_angle(yaw_out - yaw_face) * to;
                 }
             }
         }

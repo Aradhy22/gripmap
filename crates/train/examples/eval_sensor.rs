@@ -6,10 +6,10 @@
 //!     eval_sensor --data VALIDATION.bin --prior "a b c d" NAME=SENSOR.bin[:kappa] ...
 //!
 //! `kappa` (window sensors) turns on the fusion of the tyre factor over time.
-use fleet_task::model::*;
-use fleet_task::policy::{Activation, Layer, Policy};
-use fleet_task::{OBS, o};
-use fleet_train::sensor::{Drives, label};
+use gripmap_task::model::*;
+use gripmap_task::policy::{Activation, Layer, Policy};
+use gripmap_task::{OBS, o};
+use gripmap_train::sensor::{Drives, label};
 use rayon::prelude::*;
 
 const SLICK: f32 = 0.30;
@@ -183,7 +183,7 @@ fn main() {
             .map(|i| {
                 let mut st = sp.new_state();
                 let mut sc = Scratch::default();
-                let mut row = vec![0.0f32; OBS + window * fleet_task::WINDOW_FEATURES];
+                let mut row = vec![0.0f32; OBS + window * gripmap_task::WINDOW_FEATURES];
                 let mut out = Vec::with_capacity(d.steps);
                 for t in 0..d.steps {
                     if d.lab(i, t, label::FRESH) > 0.5 {

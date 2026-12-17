@@ -21,7 +21,7 @@ mod stock;
 mod textures;
 
 use bevy::{asset::AssetPlugin, diagnostic::FrameTimeDiagnosticsPlugin, prelude::*};
-use fleet_sim::CONTROL_STEP;
+use gripmap_sim::CONTROL_STEP;
 
 fn main() {
     if let Some(code) = film::cli(std::env::args().skip(1).collect()) {
@@ -57,7 +57,7 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "fleet_rl: FR-1 in the warehouse".into(),
+                        title: "gripmap: FR-1 in the warehouse".into(),
                         resolution: options.size.into(),
                         // An explicit --size must be honoured by the window manager.
                         resizable: !options.sized,

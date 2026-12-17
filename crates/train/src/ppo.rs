@@ -225,7 +225,7 @@ impl Trainer {
     }
 
     /// The recurrent policy as it would be exported (None without a GRU).
-    pub fn rec_policy(&self) -> Option<fleet_task::model::GruPolicy> {
+    pub fn rec_policy(&self) -> Option<gripmap_task::model::GruPolicy> {
         let g = self.gru.as_ref()?;
         let (no, _) = self.norms();
         Some(crate::sensor::export_parts(self.od, g, &self.actor, &no.mean, &no.std, None))

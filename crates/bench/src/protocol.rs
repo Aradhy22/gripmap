@@ -1,15 +1,15 @@
-//! The protocol between `fleet-bench` and an external driver (a program that reads
+//! The protocol between `gripmap-bench` and an external driver (a program that reads
 //! observations on its standard input and writes actions to its standard output). Version 1.
 //!
 //! Text lines end with `\n`; everything binary is little-endian. The driver speaks first.
 //!
 //! 1. Driver to bench, one line:
-//!    `FLEETDRIVER 1 name=NAME window=W grip_known=G`
+//!    `GRIPMAPDRIVER 1 name=NAME window=W grip_known=G`
 //!    `NAME` has no spaces. `W` (default 0) asks for the last W sensor readings after the 68
 //!    values of the row (13 numbers each, oldest first, as `TASK.md`); `G` (0 or 1, default 0) says that the
 //!    row carries the true grip ahead (a driver that is not possible on a real robot, like F).
 //! 2. Bench to driver, one line:
-//!    `FLEETBENCH 1 obs=N actions=2 robots=R hz=10 window=W grip_known=G`
+//!    `GRIPMAPBENCH 1 obs=N actions=2 robots=R hz=10 window=W grip_known=G`
 //!    with `N = 68 + 13 W` the width of one row. The driver checks the numbers and exits at once if
 //!    it cannot work with them.
 //! 3. Then, per 0.1 s step, bench to driver: `u32 kind` (1 = step, 2 = end), `u32 step` (0, 1, 2, ...).
@@ -33,7 +33,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use fleet_task::{ACTIONS, OBS, WINDOW_FEATURES};
+use gripmap_task::{ACTIONS, OBS, WINDOW_FEATURES};
 
 pub const VERSION: u32 = 1;
 pub const KIND_STEP: u32 = 1;
@@ -50,8 +50,8 @@ pub struct Hello {
 impl Hello {
     pub fn parse(line: &str) -> Result<Hello, String> {
         let mut it = line.split_whitespace();
-        if it.next() != Some("FLEETDRIVER") {
-            return Err(format!("the first line is not `FLEETDRIVER 1 ...`: {:?}", short(line)));
+        if it.next() != Some("GRIPMAPDRIVER") {
+            return Err(format!("the first line is not `GRIPMAPDRIVER 1 ...`: {:?}", short(line)));
         }
         match it.next().map(str::parse::<u32>) {
             Some(Ok(VERSION)) => {}
@@ -60,7 +60,7 @@ impl Hello {
                     "the driver speaks protocol version {v}, this bench version {VERSION}"
                 ));
             }
-            _ => return Err("no protocol version after FLEETDRIVER".into()),
+            _ => return Err("no protocol version after GRIPMAPDRIVER".into()),
         }
         let mut h = Hello { name: "external".into(), window: 0, grip_known: false };
         for kv in it {
@@ -86,7 +86,7 @@ impl Hello {
 
     pub fn line(&self) -> String {
         format!(
-            "FLEETDRIVER {VERSION} name={} window={} grip_known={}\n",
+            "GRIPMAPDRIVER {VERSION} name={} window={} grip_known={}\n",
             self.name, self.window, self.grip_known as u8
         )
     }
@@ -100,7 +100,7 @@ impl Hello {
 /// The bench's answer to the hello.
 pub fn bench_line(hello: &Hello, robots: usize) -> String {
     format!(
-        "FLEETBENCH {VERSION} obs={} actions={ACTIONS} robots={robots} hz=10 window={} grip_known={}\n",
+        "GRIPMAPBENCH {VERSION} obs={} actions={ACTIONS} robots={robots} hz=10 window={} grip_known={}\n",
         hello.width(),
         hello.window,
         hello.grip_known as u8
@@ -496,7 +496,7 @@ impl Drop for ExecSession {
     }
 }
 
-// --- the driver side, in Rust: `fleet-bench serve` and the self-test drivers ---------------------
+// --- the driver side, in Rust: `gripmap-bench serve` and the self-test drivers ---------------------
 
 /// Read exactly `buf.len()` bytes; `Ok(false)` at a clean end of input before the first byte.
 fn read_full(r: &mut impl Read, buf: &mut [u8]) -> std::io::Result<bool> {
@@ -589,7 +589,7 @@ pub fn serve(
 }
 
 /// Drivers that misbehave in one defined way, for the tests of the failure cases
-/// (`fleet-bench selftest-driver MODE`).
+/// (`gripmap-bench selftest-driver MODE`).
 pub struct Misbehave {
     pub mode: String,
 }

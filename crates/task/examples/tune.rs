@@ -2,7 +2,7 @@
 //! worlds: the same number of parameter sets for both, the first half drawn at random, the
 //! second half drawn around the best three so far.
 //!
-//!     cargo run --release -p fleet-task --example tune -- [sets] [trips] [seed]
+//!     cargo run --release -p gripmap-task --example tune -- [sets] [trips] [seed]
 //!
 //! The objective of a parameter set is the speed at 1% incidents: the corner allowance (the
 //! knob) is moved until the incident share brackets the target on the tuning worlds (the
@@ -12,10 +12,10 @@
 //! 20 000 trips. The chosen sets are printed as constants for `rules.rs`.
 //! Defaults: `tune 90 2500 1`.
 
-use fleet_sim::rng::Rng;
-use fleet_task::rules::{A_PARAMS, F0_PARAMS, Params};
-use fleet_task::score::*;
-use fleet_task::*;
+use gripmap_sim::rng::Rng;
+use gripmap_task::rules::{A_PARAMS, F0_PARAMS, Params};
+use gripmap_task::score::*;
+use gripmap_task::*;
 use std::sync::Mutex;
 
 /// Search ranges of the parameters other than the knob: (low, high, geometric).

@@ -1,10 +1,10 @@
-//! `cargo run --release -p fleet-train -- --driver c --seed 1 --steps 20000000` or `--env pointmass --envs 512`
+//! `cargo run --release -p gripmap-train -- --driver c --seed 1 --steps 20000000` or `--env pointmass --envs 512`
 //! Options: see `Config` (`--help` lists them). `--config FILE` reads `name = value` lines.
 
-use fleet_train::config::Config;
-use fleet_train::envs::{bandit::Bandit, classic::*, dummy::Dummy, pointmass::PointMass};
-use fleet_train::runner::run;
-use fleet_train::task_env::TaskVec;
+use gripmap_train::config::Config;
+use gripmap_train::envs::{bandit::Bandit, classic::*, dummy::Dummy, pointmass::PointMass};
+use gripmap_train::runner::run;
+use gripmap_train::task_env::TaskVec;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -57,16 +57,16 @@ fn main() {
 }
 
 /// Driver D-sensor: C with the frozen grip sensor in front.
-fn sensed_run(cfg: &Config) -> Result<(fleet_train::ppo::Trainer, ()), String> {
+fn sensed_run(cfg: &Config) -> Result<(gripmap_train::ppo::Trainer, ()), String> {
     let inner = sensed_env(cfg)?;
     let mut env = inner;
     run(cfg, &mut env).map(|t| (t, ()))
 }
 
-fn sensed_env(cfg: &Config) -> Result<fleet_train::sensed_env::SensedVec, String> {
-    use fleet_task::model::{Fusion, Model, SENSOR_FEATURES, SensedPolicy, SensorNet};
-    use fleet_task::{Extra, OBS};
-    use fleet_train::sensed_env::SensedVec;
+fn sensed_env(cfg: &Config) -> Result<gripmap_train::sensed_env::SensedVec, String> {
+    use gripmap_task::model::{Fusion, Model, SENSOR_FEATURES, SensedPolicy, SensorNet};
+    use gripmap_task::{Extra, OBS};
+    use gripmap_train::sensed_env::SensedVec;
     let sensor = SensorNet::from_bytes(&std::fs::read(&cfg.sensor).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let prior: Vec<f32> = std::fs::read_to_string(format!("{}.prior", cfg.sensor))
@@ -88,9 +88,9 @@ fn sensed_env(cfg: &Config) -> Result<fleet_train::sensed_env::SensedVec, String
         Extra { window: sensor.window(), ..Extra::default() },
     )?;
     // The actor is filled in at export; this one only has the right size.
-    let actor = fleet_task::policy::Policy {
+    let actor = gripmap_task::policy::Policy {
         obs: OBS + SENSOR_FEATURES,
-        activation: fleet_task::policy::Activation::Tanh,
+        activation: gripmap_task::policy::Activation::Tanh,
         mean: vec![0.0; OBS + SENSOR_FEATURES],
         std: vec![1.0; OBS + SENSOR_FEATURES],
         normalise: false,
@@ -101,11 +101,11 @@ fn sensed_env(cfg: &Config) -> Result<fleet_train::sensed_env::SensedVec, String
 }
 
 /// Drivers E and E*: the sensor of D and the shared map in front of the actor.
-fn mapped_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
-    use fleet_task::shared_map::{Groups, MapConfig, MapParams, Mode};
+fn mapped_run(cfg: &Config) -> Result<gripmap_train::ppo::Trainer, String> {
+    use gripmap_task::shared_map::{Groups, MapConfig, MapParams, Mode};
     let mut sensed = sensed_env(cfg)?;
-    sensed.sensed.actor.obs = fleet_train::mapped_env::W;
-    let (hind, base) = fleet_task::shared_map::Hindsight::load(&cfg.hind)?;
+    sensed.sensed.actor.obs = gripmap_train::mapped_env::W;
+    let (hind, base) = gripmap_task::shared_map::Hindsight::load(&cfg.hind)?;
     let mut params = MapParams { base, ..MapParams::default() };
     if !cfg.map.is_empty() {
         params = MapParams::parse(&cfg.map)?;
@@ -129,7 +129,7 @@ fn mapped_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
     };
     let mapcfg = MapConfig { params, groups, mode, ..MapConfig::default() };
     let announce = if cfg.announce_tau > 0.0 {
-        use fleet_task::announce::{AnnounceConfig, Share};
+        use gripmap_task::announce::{AnnounceConfig, Share};
         let share = match cfg.announce_share.as_str() {
             "random" => Share::Random,
             x => Share::Fixed(x.parse().map_err(|_| format!("announce_share {x}"))?),
@@ -138,7 +138,8 @@ fn mapped_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
     } else {
         None
     };
-    let mut env =
-        fleet_train::mapped_env::MappedVec::with_announce(sensed, mapcfg, hind, threads, announce);
+    let mut env = gripmap_train::mapped_env::MappedVec::with_announce(
+        sensed, mapcfg, hind, threads, announce,
+    );
     run(cfg, &mut env)
 }

@@ -1,11 +1,11 @@
-//! `fleet-bench table`: the published results table, measured again.
+//! `gripmap-bench table`: the published results table, measured again.
 
 use crate::driver::{self, Spec};
 use crate::protocol::Timeouts;
 use crate::published::{self, Kind, Printed, Row, Run};
 use crate::stats::{self, Pooled, Rows};
-use fleet_task::score::{self, Family};
-use fleet_task::*;
+use gripmap_task::score::{self, Family};
+use gripmap_task::*;
 
 pub struct TableOptions {
     pub quick: bool,

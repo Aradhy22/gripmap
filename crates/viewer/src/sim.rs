@@ -1,4 +1,4 @@
-//! Everything simulated: one `fleet_sim::World` (one robot with a ghost, or a fleet driven by
+//! Everything simulated: one `gripmap_sim::World` (one robot with a ghost, or a fleet driven by
 //! `Traffic`), the selection, trails, contact and slip events, keys and options.
 
 use std::collections::VecDeque;
@@ -10,7 +10,7 @@ use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
 };
-use fleet_sim::{
+use gripmap_sim::{
     CONTROL_STEP, Command, Floor, Hall, Robot, RobotParams, Split, Surface, Traffic, TyreType,
     WheelSpeedController, World, control_step,
     rng::Rng,
@@ -84,7 +84,7 @@ pub struct Options {
     pub shot: Option<(PathBuf, f32)>,
 }
 
-const USAGE: &str = "usage: fleet-viewer [--demo] [--fleet [N]] [--seed S] [--select NO] [--chase] \
+const USAGE: &str = "usage: gripmap-viewer [--demo] [--fleet [N]] [--seed S] [--select NO] [--chase] \
 [--camera chase|orbit|plan|cinematic|overview] [--quality low|medium|high] [--payload KG] [--keys] \
 [--size WIDTH HEIGHT] [--tyre soft|pu75|pu92|pneumatic] [--stage d|e|e-own] [--fps] [--screenshot FILE.png SECONDS]";
 
@@ -280,7 +280,7 @@ fn advance_wheels(angle: &mut [f32; 4], robot: &Robot) {
 
 fn blend(previous: (f32, f32, f32), robot: &Robot, alpha: f32) -> Transform {
     let (x0, y0, yaw0) = previous;
-    let turn = fleet_sim::robot::wrap_angle(robot.yaw - yaw0);
+    let turn = gripmap_sim::robot::wrap_angle(robot.yaw - yaw0);
     Transform::from_translation(on_floor(
         x0 + (robot.x - x0) * alpha,
         y0 + (robot.y - y0) * alpha,
@@ -394,7 +394,7 @@ pub struct Sim {
 /// One control step of the stage, kept until the viewer's fixed step asks for it.
 pub struct FilmSnap {
     pub robots: Vec<Robot>,
-    pub infos: Vec<fleet_task::SubInfo>,
+    pub infos: Vec<gripmap_task::SubInfo>,
 }
 
 /// Film mode: the stage run and the control steps it has made but the viewer has not yet used
@@ -403,11 +403,11 @@ pub struct FilmFeed {
     pub run: crate::film::stage::Run,
     pub queue: VecDeque<FilmSnap>,
     /// What the last control step did.
-    pub info: Option<fleet_task::SubInfo>,
+    pub info: Option<gripmap_task::SubInfo>,
     /// Sensor probability of slick floor at the last task step.
     pub p_slippery: Option<f32>,
     /// What the last control step did to every robot, and every robot's sensor probability.
-    pub infos: Vec<fleet_task::SubInfo>,
+    pub infos: Vec<gripmap_task::SubInfo>,
     pub p_slips: Vec<Option<f32>>,
 }
 
@@ -1089,7 +1089,7 @@ pub fn take_shot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fleet_sim::hall::ROBOT_RADIUS;
+    use gripmap_sim::hall::ROBOT_RADIUS;
 
     /// The demo drives the aisle, turns on the wet patch and stops without touching anything.
     #[test]

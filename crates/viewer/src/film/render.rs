@@ -26,7 +26,7 @@ use bevy::{
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
 };
-use fleet_sim::CONTROL_STEP;
+use gripmap_sim::CONTROL_STEP;
 
 use super::camera::{self, Pose};
 use super::person::{self, PersonPlan};

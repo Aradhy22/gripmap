@@ -1,12 +1,12 @@
 //! Scripted traffic: routes, path following, giving way, and a fleet of 40 robots.
 
-use fleet_sim::hall::{Hall, Rect};
-use fleet_sim::rng::Rng;
-use fleet_sim::sensors::Imu;
-use fleet_sim::traffic::{BLOCKER_RADIUS, FleetStats, Traffic, plan};
-use fleet_sim::variety::RobotSpec;
-use fleet_sim::world::{World, WorldConfig};
-use fleet_sim::*;
+use gripmap_sim::hall::{Hall, Rect};
+use gripmap_sim::rng::Rng;
+use gripmap_sim::sensors::Imu;
+use gripmap_sim::traffic::{BLOCKER_RADIUS, FleetStats, Traffic, plan};
+use gripmap_sim::variety::RobotSpec;
+use gripmap_sim::world::{World, WorldConfig};
+use gripmap_sim::*;
 use std::f32::consts::PI;
 
 fn spec() -> RobotSpec {
@@ -46,7 +46,7 @@ fn routes_connect_and_keep_clearance_on_100_halls() {
     let mut rng = Rng::new(5);
     for seed in 0..100u64 {
         let hall = Hall::random(seed);
-        let mut planner = fleet_sim::Planner::new(&hall);
+        let mut planner = gripmap_sim::Planner::new(&hall);
         let mut route = Vec::new();
         for _ in 0..4 {
             let mut point = || loop {

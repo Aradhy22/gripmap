@@ -99,6 +99,6 @@ Note that tests do not vary which of the ten is broken.
 
 ## Cost and checks
 Map update: about +11% of the training rollout time (4.39 s against 3.96 s per 327 680 robot steps, 16 threads), roughly 1.3 microseconds per robot step; memory about 0.2 GB for 256 halls.
-`cargo fmt --check`, `cargo clippy --release --all-targets -p fleet-task -p fleet-train` (no warnings), `cargo test --release -p fleet-task -p fleet-train`: 77 tests pass,
+`cargo fmt --check`, `cargo clippy --release --all-targets -p gripmap-task -p gripmap-train` (no warnings), `cargo test --release -p gripmap-task -p gripmap-train`: 77 tests pass,
 including `crates/task/tests/shared_map.rs` (reports about the place 2 s ago, applied no sooner than 2.2 s, groups isolated, a pass counts once, replaced robot keeps the map and makes no report for 4 s,
 no leaks into the map without readings, results equal for 1, 3, 8 threads), `crates/train/tests/mapped.rs` (training environment equals the exported driver) and the unchanged `crates/task/tests/default_obs.rs`.

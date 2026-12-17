@@ -1,6 +1,6 @@
 //! Speed of the environment: robot steps (10 Hz) per second, all threads.
-use fleet_task::rules::*;
-use fleet_task::*;
+use gripmap_task::rules::*;
+use gripmap_task::*;
 fn main() {
     let threads: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(16);
     let t = std::time::Instant::now();
