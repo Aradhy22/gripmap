@@ -2,7 +2,8 @@
 
 **Outcome of 6a** (`results/phase6/RESULTS.md`): announcing helps driver G, and the robots' own reports still add to it, but G with every mop announced is
 no faster than E without any announcement (+0.003 m/s, interval -0.003 to +0.008). Fewer of its stops on slippery floor fail. E stays the project's driver. On fresh worlds
-E is again faster than D (+0.043) and E-own. **Outcome of 6b:** `docs/BENCHMARK.md`.
+E is again faster than D (+0.043) and E-own. **Outcome of 6b:** `docs/BENCHMARK.md`. **Outcome of 6c:** a fresh clone
+passed all tests and `gripmap-bench table` reproduced every row (`results/phase6/benchmark_table.txt`).
 
 Three parts. 6a is the last experiment; 6b lets others check and beat the results; 6c makes the
 repository ready to publish. Publishing itself is the owner's decision and not part of this work.

@@ -59,7 +59,7 @@ time, energy, floor area missed. Held-out floors, 5 training seeds, mean and spr
 | 3 (done) | Mopped-floor task with protective stops, tuned rules, PPO, policies B, C, F (`TASK.md`, `results/phase3/RESULTS.md`) | At 1%: A 0.87, C 0.89, F0 1.11, F 1.15 m/s |
 | 4 (done) | Memory: can a robot feel the floor? Driver D, grip sensor (`MEMORY.md`, `results/phase4/RESULTS.md`) | At 1%: D 1.07 m/s (C 0.89, F 1.15) |
 | 5 (done) | Shared map: does it help when robots warn each other? Drivers E, E-own, A+ (`SHARED_MAP.md`, `results/phase5/RESULTS.md`) | At 1%: E 1.097, E-own 1.056, D 1.072 m/s; sharing +0.041 [+0.030, +0.059] |
-| 6 | Whoever mops announces it (driver G, `results/phase6/RESULTS.md`), benchmark (`BENCHMARK.md`), ready to publish (`PHASE6.md`) | One command reproduces the results table from a fresh clone |
+| 6 (done) | Whoever mops announces it (driver G, `results/phase6/RESULTS.md`), benchmark (`BENCHMARK.md`), ready to publish (`PHASE6.md`) | One command reproduces the results table from a fresh clone |
 
 ## Findings so far
 
