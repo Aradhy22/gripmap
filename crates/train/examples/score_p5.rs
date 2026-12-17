@@ -10,7 +10,9 @@
 //! share of reports lost; `delayX` the delay of every report in s; `bad+` / `bad-` the first
 //! robot of every group always says slippery / dry; `cX` fixed caution c (no validation curve,
 //! used for the robustness runs, with the setting of the clean run); `noeq` no equal-incident
-//! runs; `val` the numbers on validation worlds only.
+//! runs; `val` the numbers on validation worlds only. Driver G (phase 6): `shareX` announced
+//! share, `anposX` position error of the announcements (m), `anfalseX` share of false
+//! announcements. `--first-world N`: first test world (default 100 000; 200 000 for the fresh worlds).
 //!
 //! Writes `DIR/NAME.tsv`: header lines with the setting and summary, then one row per world and
 //! tag (`chosen`, `eq0.01`, ...): trips, sum of speeds, incidents, and the same for trips that
@@ -28,6 +30,8 @@ struct Mapped {
     policy: fleet_task::model::MappedPolicy,
     groups: Option<usize>,
     dirt: Dirt,
+    /// Driver G: announced share, position error and share of false announcements.
+    ann: (Option<f32>, Option<f32>, Option<f32>),
     threads: usize,
 }
 
@@ -41,6 +45,17 @@ impl Family for Mapped {
             d.config.groups = Groups::Size(g);
         }
         d.config.dirt = self.dirt;
+        if let Some(a) = d.announce.as_mut() {
+            if let Some(x) = self.ann.0 {
+                a.share = fleet_task::announce::Share::Fixed(x);
+            }
+            if let Some(x) = self.ann.1 {
+                a.pos_sigma = x;
+            }
+            if let Some(x) = self.ann.2 {
+                a.false_share = x;
+            }
+        }
         Box::new(d)
     }
     fn caution(&self, knob: f32) -> Option<f32> {
@@ -118,6 +133,7 @@ fn main() {
     let mut out = "runs/phase5/scores".to_string();
     let mut equal: Vec<f32> = vec![0.01];
     let mut settle = 200.0f32;
+    let mut first_world = fleet_task::TEST_FIRST;
     let mut specs = vec![];
     let mut hind_path = "runs/phase5/hind/hind.bin".to_string();
     let mut map_text = std::fs::read_to_string("runs/phase5/map_params.txt").unwrap_or_default();
@@ -131,6 +147,7 @@ fn main() {
             "--out" => (out, i) = (a[i + 1].clone(), i + 1),
             "--hind" => (hind_path, i) = (a[i + 1].clone(), i + 1),
             "--map" => (map_text, i) = (a[i + 1].clone(), i + 1),
+            "--first-world" => (first_world, i) = (a[i + 1].parse().unwrap(), i + 1),
             "--settle" => (settle, i) = (a[i + 1].parse().unwrap(), i + 1),
             "--equal" => {
                 equal = a[i + 1].split(',').map(|x| x.parse().unwrap()).collect();
@@ -145,6 +162,7 @@ fn main() {
     validation.threads = threads;
     let mut test_cfg = TaskConfig::test(64, 10);
     test_cfg.threads = threads;
+    test_cfg.first_world = first_world;
     for spec in specs {
         let (name, rest) = spec.split_once('=').expect("NAME=FILE[:options]");
         let (file, opts) = rest.split_once(':').unwrap_or((rest, ""));
@@ -188,6 +206,7 @@ fn main() {
                     policy: m,
                     groups: val("g").map(|g| g as usize),
                     dirt,
+                    ann: (val("share"), val("anpos"), val("anfalse")),
                     threads,
                 }),
                 other => Box::new(PolicyFamily {

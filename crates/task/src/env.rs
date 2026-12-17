@@ -27,6 +27,17 @@ use crate::route::{DS, P, Route, dist};
 pub const PREVIEW_S: [f32; 12] = [0.3, 0.6, 0.95, 1.3, 1.7, 2.1, 2.55, 3.0, 3.5, 4.0, 4.5, 5.0];
 pub const PREVIEW: usize = 12;
 
+/// A stretch that was mopped: the time (s of the world's clock) and the rectangle (m). This is
+/// all that [`TaskEnv::mop_events`] gives; surface, wetness and grip are not part of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MopEvent {
+    pub time: f32,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
 /// Layout of one row of `obs()`.
 pub mod o {
     /// 12 x (x, y in the robot frame / 5 m, curvature / 2 per m).
@@ -1742,6 +1753,19 @@ impl TaskEnv {
     /// Mopped stretches of world `w` that are still wet (for statistics and viewers).
     pub fn mops(&self, w: usize) -> &[crate::mop::Mop] {
         &self.slots[w].mops.recent
+    }
+
+    /// The announcement interface (phase 6): the stretches of world `w` that were mopped, as
+    /// what whoever mops can tell: when and where, nothing about the surface or the grip.
+    /// Stretches mopped before the start of the run (time before zero) are included while
+    /// they are still wet.
+    pub fn mop_events(&self, w: usize) -> Vec<MopEvent> {
+        self.slots[w]
+            .mops
+            .recent
+            .iter()
+            .map(|m| MopEvent { time: m.time, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1 })
+            .collect()
     }
 
     /// As [`TaskEnv::step`] for an environment made by [`TaskEnv::stage`], calling `observer`

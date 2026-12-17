@@ -128,6 +128,17 @@ fn mapped_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
         std::thread::available_parallelism().map_or(1, |n| n.get())
     };
     let mapcfg = MapConfig { params, groups, mode, ..MapConfig::default() };
-    let mut env = fleet_train::mapped_env::MappedVec::new(sensed, mapcfg, hind, threads);
+    let announce = if cfg.announce_tau > 0.0 {
+        use fleet_task::announce::{AnnounceConfig, Share};
+        let share = match cfg.announce_share.as_str() {
+            "random" => Share::Random,
+            x => Share::Fixed(x.parse().map_err(|_| format!("announce_share {x}"))?),
+        };
+        Some(AnnounceConfig { share, tau: cfg.announce_tau, ..AnnounceConfig::default() })
+    } else {
+        None
+    };
+    let mut env =
+        fleet_train::mapped_env::MappedVec::with_announce(sensed, mapcfg, hind, threads, announce);
     run(cfg, &mut env)
 }

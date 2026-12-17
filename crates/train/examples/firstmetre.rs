@@ -30,8 +30,11 @@ fn main() {
         let (file, opts) = rest.rsplit_once(':').unwrap();
         let mut c = 0.5f32;
         let mut g: Option<usize> = None;
+        let mut share: Option<f32> = None;
         for o in opts.split(',') {
-            if let Some(x) = o.strip_prefix('g') {
+            if let Some(x) = o.strip_prefix("share") {
+                share = Some(x.parse().unwrap());
+            } else if let Some(x) = o.strip_prefix('g') {
                 g = Some(x.parse().unwrap());
             } else {
                 c = o.trim_start_matches('c').parse().unwrap();
@@ -39,6 +42,7 @@ fn main() {
         }
         let model = Model::load(file).unwrap();
         let mut cfg = TaskConfig::test(robots / 10, 10);
+        cfg.first_world = get("--first-world", fleet_task::TEST_FIRST);
         cfg.threads = threads;
         cfg.extra.window = model.window();
         if let Model::Mlp { policy, .. } = &model {
@@ -51,6 +55,9 @@ fn main() {
                 let mut d = MappedDriver::new(m.clone(), threads);
                 if let Some(g) = g {
                     d.config.groups = Groups::Size(g);
+                }
+                if let (Some(x), Some(a)) = (share, d.announce.as_mut()) {
+                    a.share = fleet_task::announce::Share::Fixed(x);
                 }
                 Box::new(d)
             }

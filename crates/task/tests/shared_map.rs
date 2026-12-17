@@ -285,7 +285,7 @@ fn mapped_policy() -> fleet_task::model::MappedPolicy {
     };
     let mut h = pulse_net();
     h.situation = None;
-    MappedPolicy { sensed, hind: h, map: MapConfig::default() }
+    MappedPolicy { sensed, hind: h, map: MapConfig::default(), announce: None }
 }
 
 #[test]
@@ -358,3 +358,61 @@ fn the_maps_of_phase_5_are_reproduced_bit_for_bit() {
 }
 const PINNED: [u64; 4] =
     [6124344807389137562, 3762373802895441853, 18411700287496122926, 10317598177169259256];
+
+#[test]
+fn a_driver_g_file_roundtrips_and_drives_the_same_with_any_threads() {
+    use fleet_task::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Share};
+    use fleet_task::model::{MappedDriver, Model, SENSOR_FEATURES};
+    let mut m = mapped_policy();
+    let n = OBS + SENSOR_FEATURES + MAP_FEATURES + ANNOUNCE_FEATURES;
+    m.sensed.actor = Policy {
+        obs: n,
+        activation: Activation::Tanh,
+        mean: vec![0.0; n],
+        std: vec![1.0; n],
+        normalise: false,
+        layers: vec![
+            Layer {
+                inputs: n,
+                outputs: 6,
+                weights: (0..n * 6).map(|j| ((j * 13 % 29) as f32 - 14.0) * 0.02).collect(),
+                bias: vec![0.0; 6],
+            },
+            Layer {
+                inputs: 6,
+                outputs: 2,
+                weights: (0..12).map(|j| (j as f32 - 6.0) * 0.1).collect(),
+                bias: vec![0.0; 2],
+            },
+        ],
+    };
+    m.announce = Some(AnnounceConfig { tau: 77.0, ..AnnounceConfig::default() });
+    let bytes = m.to_bytes();
+    let Model::Mapped(back) = Model::from_bytes(&bytes).unwrap() else { panic!("kind") };
+    assert_eq!(back, m);
+    // the file of an E driver has no announcement in its header
+    let e = mapped_policy();
+    assert!(!String::from_utf8_lossy(&e.to_bytes()[..200]).contains("announce"));
+    let go = |threads: usize, share: f32| -> Vec<f32> {
+        let cfg = TaskConfig {
+            worlds: 4,
+            threads,
+            extra: Extra { window: m.sensed.sensor.window(), ..Extra::default() },
+            ..TaskConfig::default()
+        };
+        let mut env = TaskEnv::new(cfg);
+        let mut d = MappedDriver::new(m.clone(), threads);
+        d.announce = Some(AnnounceConfig { share: Share::Fixed(share), ..d.announce.unwrap() });
+        let mut acts = vec![0.0f32; env.len() * ACTIONS];
+        let mut all = vec![];
+        for _ in 0..120 {
+            d.act(&env, &mut acts);
+            all.extend_from_slice(&acts);
+            env.step(&acts);
+        }
+        all
+    };
+    let a = go(1, 1.0);
+    assert_eq!(a, go(4, 1.0));
+    assert_ne!(a, go(1, 0.0), "announcements must reach the actor");
+}

@@ -27,6 +27,7 @@
 //! factor on dry and on wet floor, and the logit of the probability of slick floor
 //! ([`SENSOR_OUT`]).
 
+use crate::announce::{ANNOUNCE_FEATURES, AnnounceConfig, Announcer};
 use crate::env::{ACTIONS, Driver, Extra, OBS, TaskEnv, WINDOW_FEATURES};
 use crate::policy::{Activation, Layer, Policy, PolicyDriver, PolicyError, bad, field, run_layers};
 use crate::shared_map::{
@@ -655,6 +656,10 @@ pub struct MappedPolicy {
     pub sensed: SensedPolicy,
     pub hind: Hindsight,
     pub map: MapConfig,
+    /// Driver G (phase 6a): the actor also sees [`ANNOUNCE_FEATURES`] numbers from the
+    /// mop announcements; the value is the time constant of their fading, in the header as
+    /// `announce_tau`. `None`: driver E, files of phase 5.
+    pub announce: Option<AnnounceConfig>,
 }
 
 impl MappedPolicy {
@@ -672,8 +677,13 @@ impl MappedPolicy {
             hb.len(),
             stb,
             header_fields(&self.map)
-        )
-        .into_bytes();
+        );
+        if let Some(a) = &self.announce {
+            out.pop();
+            out.pop();
+            out += &format!(",\"announce_tau\":{:?}}}\n", a.tau);
+        }
+        let mut out = out.into_bytes();
         out.extend(sb);
         out.extend(hb);
         if let Some(b) = situation {
@@ -696,7 +706,15 @@ impl MappedPolicy {
             return bad("mapped file has the wrong size");
         }
         let body = &bytes[nl + 1..];
-        let sensed = SensedPolicy::from_bytes(&body[..sb], MAP_FEATURES)?;
+        let announce = match field(header, "announce_tau") {
+            Some(t) => Some(AnnounceConfig {
+                tau: t.parse::<f32>().or_else(|_| bad("announce_tau"))?,
+                ..AnnounceConfig::default()
+            }),
+            None => None,
+        };
+        let extra = MAP_FEATURES + announce.map_or(0, |_| ANNOUNCE_FEATURES);
+        let sensed = SensedPolicy::from_bytes(&body[..sb], extra)?;
         let situation = if stb > 0 {
             match SensorNet::from_bytes(&body[sb + hb..])? {
                 SensorNet::Window(p) => Some(p),
@@ -712,7 +730,7 @@ impl MappedPolicy {
             return bad("the hindsight sensor has the wrong number of inputs");
         }
         let map = parse_header(header).map_err(PolicyError::Format)?;
-        Ok(Self { sensed, hind: Hindsight { net, situation }, map })
+        Ok(Self { sensed, hind: Hindsight { net, situation }, map, announce })
     }
 }
 
@@ -723,13 +741,17 @@ pub struct MappedDriver {
     pub config: MapConfig,
     states: Vec<RobotSense>,
     pub maps: Option<SharedMaps>,
+    /// Driver G: what is announced (share, errors, losses) and the announcements.
+    pub announce: Option<AnnounceConfig>,
+    pub announcer: Option<Announcer>,
     pub threads: usize,
 }
 
 impl MappedDriver {
     pub fn new(policy: MappedPolicy, threads: usize) -> Self {
         let config = policy.map;
-        Self { policy, config, states: Vec::new(), maps: None, threads }
+        let announce = policy.announce;
+        Self { policy, config, states: Vec::new(), maps: None, announce, announcer: None, threads }
     }
 
     /// Probability of slick floor under robot `i` from its own sensor at the last step.
@@ -749,12 +771,20 @@ impl Driver for MappedDriver {
         let maps = self.maps.get_or_insert_with(|| SharedMaps::new(cfg, hind.clone(), threads));
         maps.update(env);
         let maps = &*maps;
+        let n_ann = if let Some(a) = self.announce {
+            let ann = self.announcer.get_or_insert_with(|| Announcer::new(a));
+            ann.update(env);
+            ANNOUNCE_FEATURES
+        } else {
+            0
+        };
+        let announcer = self.announcer.as_ref();
         let proto = sp.new_state();
         self.states.resize_with(rows, || proto.clone());
         run_parallel(self.threads, rows, &mut self.states, actions, |first, st, out| {
             let mut sc = Scratch::default();
             let mut sc2 = [Vec::new(), Vec::new()];
-            let mut input = vec![0.0f32; OBS + SENSOR_FEATURES + MAP_FEATURES];
+            let mut input = vec![0.0f32; OBS + SENSOR_FEATURES + MAP_FEATURES + n_ann];
             for (k, (s, a)) in st.iter_mut().zip(out.chunks_mut(ACTIONS)).enumerate() {
                 let i = first + k;
                 let row = &env.obs()[i * width..(i + 1) * width];
@@ -765,7 +795,14 @@ impl Driver for MappedDriver {
                 s.last = f;
                 input[..OBS].copy_from_slice(&row[..OBS]);
                 input[OBS..OBS + SENSOR_FEATURES].copy_from_slice(&f);
-                maps.features(env, i, &mut input[OBS + SENSOR_FEATURES..]);
+                maps.features(
+                    env,
+                    i,
+                    &mut input[OBS + SENSOR_FEATURES..OBS + SENSOR_FEATURES + MAP_FEATURES],
+                );
+                if let Some(an) = announcer {
+                    an.features(env, i, &mut input[OBS + SENSOR_FEATURES + MAP_FEATURES..]);
+                }
                 match &sp.rec {
                     Some(g) => g.step(&mut s.ha, &input, a, &mut sc),
                     None => sp.actor.act(&input, a, &mut sc2),

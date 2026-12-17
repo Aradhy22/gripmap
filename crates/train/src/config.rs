@@ -95,6 +95,10 @@ config! {
     map: String = "".to_string(),
     map_mode: String = "reports".to_string(),
     groups: String = "random".to_string(),
+    /// Driver G (phase 6a): time constant of the fading of the mop announcements, s (0 = driver E),
+    /// and the announced share (`random`: 0, 0.5 or 1 per hall, or a number).
+    announce_tau: f32 = 0.0,
+    announce_share: String = "random".to_string(),
     /// CSV log file ("" = none).
     log: String = "".to_string(),
     /// Checkpoint file ("" = none) and how often (iterations).

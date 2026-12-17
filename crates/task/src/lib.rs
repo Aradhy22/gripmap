@@ -31,6 +31,7 @@
 //! The interface for training is in [`env`]: [`TaskConfig`], [`TaskEnv`], [`OBS`],
 //! [`PRIVILEGED`], [`ACTIONS`] and the [`Driver`] trait.
 
+pub mod announce;
 pub mod env;
 pub mod model;
 pub mod mop;
