@@ -13,3 +13,6 @@
 
 # Rendered clips: scripts/film.sh
 /media/clips/
+
+# Result files of gripmap-bench score
+/score_*.json
