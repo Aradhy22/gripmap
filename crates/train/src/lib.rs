@@ -5,6 +5,7 @@ pub mod envs;
 pub mod eval;
 pub mod gru;
 pub mod kernel;
+pub mod mapped_env;
 pub mod mlp;
 pub mod optim;
 pub mod policy;

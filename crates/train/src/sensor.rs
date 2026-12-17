@@ -581,3 +581,205 @@ pub fn export_parts(
         squash: targets.is_none(),
     }
 }
+
+// --- the hindsight sensor (phase 5) --------------------------------------------------------
+
+pub use fleet_task::shared_map::situation_inputs;
+use fleet_task::shared_map::{HIND_HALF, HIND_IN, HIND_ROWS};
+
+/// Whether step `t` of robot `i` has a full hindsight window inside one life.
+pub fn hind_ok(d: &Drives, i: usize, t: usize) -> bool {
+    t >= HIND_HALF && t + HIND_HALF < d.steps && d.life_start(i, t + HIND_HALF) <= t - HIND_HALF
+}
+
+/// Input of the hindsight sensor for step `t`: every second reading from `t - 20` to `t + 20`.
+pub fn hind_input(d: &Drives, i: usize, t: usize, out: &mut [f32]) {
+    for k in 0..HIND_ROWS {
+        let tp = t - HIND_HALF + 2 * k;
+        out[k * WINDOW_FEATURES..(k + 1) * WINDOW_FEATURES]
+            .copy_from_slice(&d.row(i, tp)[o::MOTION..o::MOTION + WINDOW_FEATURES]);
+    }
+}
+
+/// All rows of the files with a full window: (file, robot, step).
+pub fn hind_rows(
+    ds: &[Drives],
+    robots: impl Fn(usize) -> std::ops::Range<usize>,
+) -> Vec<(u8, u32, u32)> {
+    let mut v = vec![];
+    for (f, d) in ds.iter().enumerate() {
+        for i in robots(f) {
+            for t in HIND_HALF..d.steps.saturating_sub(HIND_HALF) {
+                if hind_ok(d, i, t) {
+                    v.push((f as u8, i as u32, t as u32));
+                }
+            }
+        }
+    }
+    v
+}
+
+fn bce(z: f32, y: f32, d: &mut f32, scale: f32) -> f32 {
+    *d = (1.0 / (1.0 + (-z).exp()) - y) * scale;
+    z.max(0.0) - z * y + (-z.abs()).exp().ln_1p()
+}
+
+/// Train the hindsight sensor: an MLP from the 21 x 13 readings to the logit of slick floor
+/// under the robot at the middle of the window. 5% of the robots of every file are held out.
+/// Returns the policy (linear output) and the base rate of slick floor in the training rows.
+pub fn train_hindsight(
+    ds: &[Drives],
+    cfg: &SensorConfig,
+    log: impl FnMut(String),
+) -> (Policy, f32) {
+    train_logit(ds, cfg, &(0..HIND_IN).collect::<Vec<_>>(), log)
+}
+
+/// As `train_hindsight`, on the inputs `sel` of the 273 of the window only.
+pub fn train_logit(
+    ds: &[Drives],
+    cfg: &SensorConfig,
+    sel: &[usize],
+    mut log: impl FnMut(String),
+) -> (Policy, f32) {
+    let od = sel.len();
+    let mut full = vec![0.0f32; HIND_IN];
+    let hold = |f: usize| ((1.0 - cfg.holdout) * ds[f].robots as f32) as usize;
+    let train_rows = hind_rows(ds, |f| 0..hold(f));
+    let hold_rows: Vec<_> =
+        hind_rows(ds, |f| hold(f)..ds[f].robots).into_iter().step_by(5).collect();
+    // normalisation and base rate
+    let (mut m, mut m2, mut n, mut pos) = (vec![0.0f64; od], vec![0.0f64; od], 0.0f64, 0.0f64);
+    let mut x = vec![0.0f32; od];
+    for &(f, i, t) in train_rows.iter().step_by(37) {
+        hind_input(&ds[f as usize], i as usize, t as usize, &mut full);
+        for (v, &j) in x.iter_mut().zip(sel) {
+            *v = full[j];
+        }
+        n += 1.0;
+        for j in 0..od {
+            let v = x[j] as f64;
+            let dl = v - m[j];
+            m[j] += dl / n;
+            m2[j] += dl * (v - m[j]);
+        }
+    }
+    for &(f, i, t) in &train_rows {
+        pos += ds[f as usize].slick(i as usize, t as usize) as f64;
+    }
+    let base = (pos / train_rows.len() as f64) as f32;
+    let mean: Vec<f32> = m.iter().map(|&v| v as f32).collect();
+    let std: Vec<f32> = m2
+        .iter()
+        .map(|&v| {
+            let s = (v / n).sqrt() as f32;
+            if s < 1e-4 { 1.0 } else { s }
+        })
+        .collect();
+    log(format!(
+        "hindsight: {} train rows, {} held-out rows, base rate of slick {:.4}",
+        train_rows.len(),
+        hold_rows.len(),
+        base
+    ));
+    let mut rng = Rng::new(cfg.seed ^ 0x4811);
+    let mut net = Mlp::new(&[od, cfg.hidden, cfg.hidden, 1], 2f32.sqrt(), 0.1, &mut rng);
+    let mut adam = Adam::new(net.n_params());
+    const CH: usize = 128;
+    let nb = cfg.batch;
+    let nch = nb.div_ceil(CH);
+    let np = net.n_params();
+    let mut part = vec![0.0f32; nch * np];
+    let mut grad = vec![0.0f32; np];
+    let steps_per_epoch = train_rows.len() / nb;
+    let total = steps_per_epoch * cfg.epochs;
+    let mut perm: Vec<u32> = (0..train_rows.len() as u32).collect();
+    let mut step = 0;
+    let (mean_f, std_f) = (&mean, &std);
+    let fill = |r: (u8, u32, u32), x: &mut [f32]| {
+        let mut full = [0.0f32; HIND_IN];
+        hind_input(&ds[r.0 as usize], r.1 as usize, r.2 as usize, &mut full);
+        for (v, &j) in x.iter_mut().zip(sel) {
+            *v = full[j];
+        }
+        for ((v, m), s) in x.iter_mut().zip(mean_f).zip(std_f) {
+            *v = ((*v - m) / s).clamp(-CLIP, CLIP);
+        }
+    };
+    for epoch in 0..cfg.epochs {
+        let mut r = Rng::stream(cfg.seed, 78, epoch as u64);
+        r.shuffle(&mut perm);
+        let mut sum = 0.0f64;
+        for b in 0..steps_per_epoch {
+            let idx = &perm[b * nb..(b + 1) * nb];
+            let net_ref = &net;
+            let rows_ref = &train_rows;
+            let outs: Vec<f64> = part[..nch * np]
+                .par_chunks_mut(np)
+                .enumerate()
+                .map(|(ci, pg)| {
+                    let rows = &idx[ci * CH..((ci + 1) * CH).min(nb)];
+                    let m = rows.len();
+                    with_workspace(&net_ref.dims, CH, |ws| {
+                        with_buf(CH * od + CH, |buf| {
+                            let (x, dout) = buf.split_at_mut(CH * od);
+                            for (q, &rr) in rows.iter().enumerate() {
+                                fill(rows_ref[rr as usize], &mut x[q * od..(q + 1) * od]);
+                            }
+                            net_ref.forward(&x[..m * od], m, ws);
+                            let out = ws.act.last().unwrap();
+                            let mut l = 0.0f64;
+                            for (q, &rr) in rows.iter().enumerate() {
+                                let (f, i, t) = rows_ref[rr as usize];
+                                let y = ds[f as usize].slick(i as usize, t as usize);
+                                l += bce(out[q], y, &mut dout[q], 1.0 / nb as f32) as f64;
+                            }
+                            net_ref.backward(&x[..m * od], m, ws, &dout[..m], pg);
+                            l
+                        })
+                    })
+                })
+                .collect();
+            sum += outs.iter().sum::<f64>() / nb as f64;
+            reduce(&part[..nch * np], np, &mut grad);
+            adam.step(&mut [&mut net.params], &[&grad], cosine(cfg.lr, step, total), 1.0);
+            net.sync();
+            step += 1;
+        }
+        let hl = hold_rows
+            .par_chunks(CH)
+            .map(|rows| {
+                with_workspace(&net.dims, CH, |ws| {
+                    with_buf(CH * od, |x| {
+                        for (q, &rr) in rows.iter().enumerate() {
+                            fill(rr, &mut x[q * od..(q + 1) * od]);
+                        }
+                        net.forward(&x[..rows.len() * od], rows.len(), ws);
+                        let out = ws.act.last().unwrap();
+                        let mut dummy = 0.0f32;
+                        rows.iter()
+                            .enumerate()
+                            .map(|(q, &(f, i, t))| {
+                                bce(
+                                    out[q],
+                                    ds[f as usize].slick(i as usize, t as usize),
+                                    &mut dummy,
+                                    1.0,
+                                ) as f64
+                            })
+                            .sum::<f64>()
+                    })
+                })
+            })
+            .sum::<f64>()
+            / hold_rows.len() as f64;
+        log(format!(
+            "hindsight epoch {} train loss {:.4} held-out loss {:.4}",
+            epoch + 1,
+            sum / steps_per_epoch as f64,
+            hl
+        ));
+    }
+    let layers = layers_of(&net);
+    (Policy { obs: od, activation: Activation::Tanh, mean, std, normalise: true, layers }, base)
+}

@@ -29,6 +29,9 @@
 
 use crate::env::{ACTIONS, Driver, Extra, OBS, TaskEnv, WINDOW_FEATURES};
 use crate::policy::{Activation, Layer, Policy, PolicyDriver, PolicyError, bad, field, run_layers};
+use crate::shared_map::{
+    HIND_IN, Hindsight, MAP_FEATURES, MapConfig, SharedMaps, header_fields, parse_header,
+};
 
 /// Numbers a sensor gives: (mean, log variance) of ln grip, ln tyre factor dry, ln tyre factor
 /// wet, and the logit of the probability that the floor under the robot is slick (soft rubber
@@ -396,6 +399,59 @@ impl SensedPolicy {
     }
 }
 
+impl SensedPolicy {
+    /// Parse a file of kind `sensed`; the actor takes `extra_inputs` more inputs than
+    /// `OBS + SENSOR_FEATURES` (the map values of driver E).
+    pub fn from_bytes(bytes: &[u8], extra_inputs: usize) -> Result<Self, PolicyError> {
+        let Some(nl) = bytes.iter().position(|&b| b == b'\n') else { return bad("no header line") };
+        let Ok(header) = std::str::from_utf8(&bytes[..nl]) else {
+            return bad("header is not text");
+        };
+        let num = |k: &str| field(header, k).and_then(|s| s.parse::<usize>().ok());
+        let (Some(sb), Some(ab)) = (num("sensor_bytes"), num("actor_bytes")) else {
+            return bad("sensor_bytes or actor_bytes");
+        };
+        let Some(kappa) = field(header, "kappa").and_then(|s| s.parse::<f32>().ok()) else {
+            return bad("kappa");
+        };
+        let Some(list) = field(header, "prior") else { return bad("prior") };
+        let p: Vec<f32> = list
+            .trim_matches(['[', ']'])
+            .split(',')
+            .map(|s| s.trim().parse())
+            .collect::<Result<_, _>>()
+            .or_else(|_| bad("prior"))?;
+        if p.len() != 4 || bytes.len() != nl + 1 + sb + ab {
+            return bad("sensed file has the wrong size");
+        }
+        let body = &bytes[nl + 1..];
+        let sensor = SensorNet::from_bytes(&body[..sb])?;
+        let (actor, rec) = if field(header, "actor_kind") == Some("\"gru\"") {
+            let g = GruPolicy::from_bytes(&body[sb..])?;
+            let placeholder = Policy {
+                obs: g.obs,
+                activation: Activation::Tanh,
+                mean: vec![],
+                std: vec![],
+                normalise: false,
+                layers: vec![],
+            };
+            (placeholder, Some(g))
+        } else {
+            (Policy::from_bytes(&body[sb..])?, None)
+        };
+        if actor.obs != OBS + SENSOR_FEATURES + extra_inputs {
+            return bad("the actor has the wrong number of inputs");
+        }
+        Ok(SensedPolicy {
+            sensor,
+            fusion: Fusion { kappa, prior: [p[0], p[1], p[2], p[3]] },
+            actor,
+            rec,
+        })
+    }
+}
+
 fn linear_mlp_bytes(p: &Policy) -> Vec<u8> {
     let bytes = p.to_bytes();
     let nl = bytes.iter().position(|&b| b == b'\n').unwrap();
@@ -420,6 +476,7 @@ pub enum Model {
     },
     Gru(GruPolicy),
     Sensed(SensedPolicy),
+    Mapped(MappedPolicy),
 }
 
 impl Model {
@@ -444,49 +501,9 @@ impl Model {
             }
             (Some("2"), Some("\"gru\"")) => Ok(Model::Gru(GruPolicy::from_bytes(bytes)?)),
             (Some("2"), Some("\"sensed\"")) => {
-                let num = |k: &str| field(header, k).and_then(|s| s.parse::<usize>().ok());
-                let (Some(sb), Some(ab)) = (num("sensor_bytes"), num("actor_bytes")) else {
-                    return bad("sensor_bytes or actor_bytes");
-                };
-                let Some(kappa) = field(header, "kappa").and_then(|s| s.parse::<f32>().ok()) else {
-                    return bad("kappa");
-                };
-                let Some(list) = field(header, "prior") else { return bad("prior") };
-                let p: Vec<f32> = list
-                    .trim_matches(['[', ']'])
-                    .split(',')
-                    .map(|s| s.trim().parse())
-                    .collect::<Result<_, _>>()
-                    .or_else(|_| bad("prior"))?;
-                if p.len() != 4 || bytes.len() != nl + 1 + sb + ab {
-                    return bad("sensed file has the wrong size");
-                }
-                let body = &bytes[nl + 1..];
-                let sensor = SensorNet::from_bytes(&body[..sb])?;
-                let (actor, rec) = if field(header, "actor_kind") == Some("\"gru\"") {
-                    let g = GruPolicy::from_bytes(&body[sb..])?;
-                    let placeholder = Policy {
-                        obs: g.obs,
-                        activation: Activation::Tanh,
-                        mean: vec![],
-                        std: vec![],
-                        normalise: false,
-                        layers: vec![],
-                    };
-                    (placeholder, Some(g))
-                } else {
-                    (Policy::from_bytes(&body[sb..])?, None)
-                };
-                if actor.obs != OBS + SENSOR_FEATURES {
-                    return bad("the actor of a sensed policy needs OBS + 7 inputs");
-                }
-                Ok(Model::Sensed(SensedPolicy {
-                    sensor,
-                    fusion: Fusion { kappa, prior: [p[0], p[1], p[2], p[3]] },
-                    actor,
-                    rec,
-                }))
+                Ok(Model::Sensed(SensedPolicy::from_bytes(bytes, 0)?))
             }
+            (Some("2"), Some("\"mapped\"")) => Ok(Model::Mapped(MappedPolicy::from_bytes(bytes)?)),
             _ => bad("unsupported version or kind"),
         }
     }
@@ -497,6 +514,7 @@ impl Model {
             Model::Mlp { policy, squash: false } => linear_mlp_bytes(policy),
             Model::Gru(g) => g.to_bytes(),
             Model::Sensed(s) => s.to_bytes(),
+            Model::Mapped(m) => m.to_bytes(),
         }
     }
 
@@ -505,6 +523,7 @@ impl Model {
         match self {
             Model::Mlp { policy, .. } if policy.obs > OBS => 0, // the caller says (`:win`)
             Model::Sensed(s) => s.sensor.window(),
+            Model::Mapped(m) => m.sensed.sensor.window(),
             _ => 0,
         }
     }
@@ -522,6 +541,7 @@ impl Model {
             Model::Sensed(s) => {
                 Box::new(SensedDriver { policy: s.clone(), states: Vec::new(), threads })
             }
+            Model::Mapped(m) => Box::new(MappedDriver::new(m.clone(), threads)),
         }
     }
 }
@@ -627,6 +647,129 @@ impl Driver for SensedDriver {
     }
 }
 
+/// Driver E (and E*): a driver with a sensor in front whose actor also sees the shared map
+/// ([`MAP_FEATURES`] more inputs), with the hindsight sensor that makes the reports.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MappedPolicy {
+    /// The actor has `OBS + SENSOR_FEATURES + MAP_FEATURES` inputs.
+    pub sensed: SensedPolicy,
+    pub hind: Hindsight,
+    pub map: MapConfig,
+}
+
+impl MappedPolicy {
+    /// Header `kind: mapped` with `sensed_bytes`, `hind_bytes`, `map`, `mode`; body: the sensed
+    /// file, then the hindsight sensor (a linear mlp file).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let (sb, hb) =
+            (self.sensed.to_bytes(), SensorNet::Window(self.hind.net.clone()).to_bytes());
+        let situation =
+            self.hind.situation.as_ref().map(|p| SensorNet::Window(p.clone()).to_bytes());
+        let stb = situation.as_ref().map_or(0, |b| b.len());
+        let mut out = format!(
+            "{{\"format\":\"fleet_rl_policy\",\"version\":2,\"kind\":\"mapped\",\"sensed_bytes\":{},\"hind_bytes\":{},\"situation_bytes\":{},{}}}\n",
+            sb.len(),
+            hb.len(),
+            stb,
+            header_fields(&self.map)
+        )
+        .into_bytes();
+        out.extend(sb);
+        out.extend(hb);
+        if let Some(b) = situation {
+            out.extend(b);
+        }
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, PolicyError> {
+        let Some(nl) = bytes.iter().position(|&b| b == b'\n') else { return bad("no header line") };
+        let Ok(header) = std::str::from_utf8(&bytes[..nl]) else {
+            return bad("header is not text");
+        };
+        let num = |k: &str| field(header, k).and_then(|s| s.parse::<usize>().ok());
+        let (Some(sb), Some(hb)) = (num("sensed_bytes"), num("hind_bytes")) else {
+            return bad("sensed_bytes or hind_bytes");
+        };
+        let stb = num("situation_bytes").unwrap_or(0);
+        if bytes.len() != nl + 1 + sb + hb + stb {
+            return bad("mapped file has the wrong size");
+        }
+        let body = &bytes[nl + 1..];
+        let sensed = SensedPolicy::from_bytes(&body[..sb], MAP_FEATURES)?;
+        let situation = if stb > 0 {
+            match SensorNet::from_bytes(&body[sb + hb..])? {
+                SensorNet::Window(p) => Some(p),
+                _ => return bad("the situation net must be an mlp"),
+            }
+        } else {
+            None
+        };
+        let SensorNet::Window(net) = SensorNet::from_bytes(&body[sb..sb + hb])? else {
+            return bad("the hindsight sensor must be an mlp");
+        };
+        if net.obs != HIND_IN {
+            return bad("the hindsight sensor has the wrong number of inputs");
+        }
+        let map = parse_header(header).map_err(PolicyError::Format)?;
+        Ok(Self { sensed, hind: Hindsight { net, situation }, map })
+    }
+}
+
+/// Scores [`MappedPolicy`]: the groups and the imperfections of reporting can be set (the
+/// defaults are those of the policy file and of the specification).
+pub struct MappedDriver {
+    pub policy: MappedPolicy,
+    pub config: MapConfig,
+    states: Vec<RobotSense>,
+    pub maps: Option<SharedMaps>,
+    pub threads: usize,
+}
+
+impl MappedDriver {
+    pub fn new(policy: MappedPolicy, threads: usize) -> Self {
+        let config = policy.map;
+        Self { policy, config, states: Vec::new(), maps: None, threads }
+    }
+}
+
+impl Driver for MappedDriver {
+    fn act(&mut self, env: &TaskEnv, actions: &mut [f32]) {
+        let rows = env.len();
+        let width = env.obs_size();
+        let sp = &self.policy.sensed;
+        let need = OBS + sp.sensor.window() * WINDOW_FEATURES;
+        assert_eq!(width, need, "the sensor needs a window of {}", sp.sensor.window());
+        let (cfg, hind, threads) = (self.config, &self.policy.hind, self.threads);
+        let maps = self.maps.get_or_insert_with(|| SharedMaps::new(cfg, hind.clone(), threads));
+        maps.update(env);
+        let maps = &*maps;
+        let proto = sp.new_state();
+        self.states.resize_with(rows, || proto.clone());
+        run_parallel(self.threads, rows, &mut self.states, actions, |first, st, out| {
+            let mut sc = Scratch::default();
+            let mut sc2 = [Vec::new(), Vec::new()];
+            let mut input = vec![0.0f32; OBS + SENSOR_FEATURES + MAP_FEATURES];
+            for (k, (s, a)) in st.iter_mut().zip(out.chunks_mut(ACTIONS)).enumerate() {
+                let i = first + k;
+                let row = &env.obs()[i * width..(i + 1) * width];
+                if env.fresh()[i] {
+                    sp.clear(s);
+                }
+                let f = sp.features(s, row, &mut sc);
+                s.last = f;
+                input[..OBS].copy_from_slice(&row[..OBS]);
+                input[OBS..OBS + SENSOR_FEATURES].copy_from_slice(&f);
+                maps.features(env, i, &mut input[OBS + SENSOR_FEATURES..]);
+                match &sp.rec {
+                    Some(g) => g.step(&mut s.ha, &input, a, &mut sc),
+                    None => sp.actor.act(&input, a, &mut sc2),
+                }
+            }
+        });
+    }
+}
+
 /// Which extra observation a policy of this input width needs, for the common drivers.
 pub fn extra_for_width(width: usize) -> Option<Extra> {
     match width {
@@ -638,5 +781,29 @@ pub fn extra_for_width(width: usize) -> Option<Extra> {
             Some(Extra { window: (w - OBS) / WINDOW_FEATURES, ..Extra::default() })
         }
         _ => None,
+    }
+}
+
+impl Hindsight {
+    /// Load `PATH` (the hindsight net), `PATH.situation` (the net of the situation, if it
+    /// exists) and `PATH.base` (the base rate of slick floor in the training data).
+    pub fn load(path: &str) -> Result<(Self, f32), String> {
+        let net = match Model::load(path).map_err(|e| e.to_string())? {
+            Model::Mlp { policy, .. } => policy,
+            _ => return Err("the hindsight sensor must be an mlp file".into()),
+        };
+        let situation = match std::fs::read(format!("{path}.situation")) {
+            Ok(b) => match Model::from_bytes(&b).map_err(|e| e.to_string())? {
+                Model::Mlp { policy, .. } => Some(policy),
+                _ => return Err("the situation net must be an mlp file".into()),
+            },
+            Err(_) => None,
+        };
+        let base = std::fs::read_to_string(format!("{path}.base"))
+            .map_err(|e| e.to_string())?
+            .trim()
+            .parse::<f32>()
+            .map_err(|e| e.to_string())?;
+        Ok((Self { net, situation }, base))
     }
 }

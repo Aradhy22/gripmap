@@ -7,21 +7,30 @@ much longer, so a robot that does not know where the floor is slippery has to dr
 everywhere. The question of this project: **can robots that share what they feel about the
 floor drive faster at the same safety?**
 
-Phases 1 to 4 of 6 are done (see `docs/PLAN.md`): a detailed simulated robot, many halls at
-once, a live warehouse viewer, trained drivers, and a sensor that feels the floor through the wheels. Mean speed when 1% of trips go wrong,
-in halls never seen before (`docs/results/phase3/RESULTS.md`, `docs/results/phase4/RESULTS.md`):
+Phases 1 to 5 of 6 are done (see `docs/PLAN.md`): a detailed simulated robot, many halls at
+once, a live warehouse viewer, trained drivers, a sensor that feels the floor through the wheels,
+and a floor map that robots share. Mean speed when 1% of trips go wrong,
+in halls never seen before (`docs/results/phase3/RESULTS.md`, `docs/results/phase4/RESULTS.md`,
+`docs/results/phase5/RESULTS.md`):
 
 | Driver | Knows the floor ahead | Speed |
 |---|---|---|
 | Tuned rules | no | 0.87 m/s |
 | Learned policy | no | 0.89 m/s |
 | **Learned policy with a learned grip sensor** | **only what its own wheels feel** | **1.07 m/s** |
+| **The same with a map shared by 10 robots** | **what its own and the others' wheels felt** | **1.10 m/s** |
 | Tuned rules | yes, perfectly | 1.11 m/s |
 | Learned policy | yes, perfectly | 1.15 m/s |
 
 Perfect knowledge does not exist on a real robot. Feeling the floor closes about three quarters of
-the gap. What remains is mostly the first metre of a wet stretch, before anything can be felt:
-whether robots can close that by warning each other is phase 5.
+the gap.
+
+**Do robots drive faster when they warn each other? Yes, a little.** The same driver with the
+reports of all 10 robots is 0.041 m/s faster (4%, 95% interval 0.030 to 0.059) than with only its
+own. Against the best driver without any map the gain is 0.025 m/s (2.3%, 0.015 to 0.032), because
+the map driver is weaker than that one when it has only its own map. A perfect map of the places
+visited would bring 0.055 m/s. The map did not make the first metre of a wet stretch safer: the
+gain is speed at equal safety.
 
 ## Run
 

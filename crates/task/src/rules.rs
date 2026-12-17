@@ -7,7 +7,7 @@
 //!
 //! Both share one core and one parameter set, so that tuning them is the same problem.
 
-use crate::env::{ACTIONS, Driver, Oracle, STOP_DISTANCE, TaskEnv, V_MAX, View};
+use crate::env::{ACTIONS, Driver, STOP_DISTANCE, TaskEnv, V_MAX, View};
 use crate::route::{DS, Route};
 
 /// Parameters of the speed profile. `a_corner` is the knob of the score.
@@ -158,7 +158,7 @@ fn profile(
 
 impl Bot {
     /// The target speed for this step, m/s.
-    fn target(&mut self, p: &Params, v: &View, oracle: Option<&Oracle>) -> f32 {
+    fn target(&mut self, p: &Params, v: &View, oracle: Option<&dyn Fn(usize) -> f32>) -> f32 {
         let route = v.route;
         let n = route.p.len();
         let new = v.trip_id != self.trip;
@@ -183,7 +183,7 @@ impl Bot {
                 if new || self.age.is_multiple_of(REFRESH) {
                     let end = (at + HORIZON).min(n);
                     for (i, m) in self.mu.iter_mut().enumerate().take(end).skip(at) {
-                        *m = or.route_grip(route, i);
+                        *m = or(i);
                     }
                     let last = self.mu[end - 1];
                     self.mu[end..].fill(last);
@@ -256,7 +256,8 @@ impl Driver for SeeingRules {
         for (i, bot) in self.bots.iter_mut().enumerate() {
             let v = env.view(i);
             let oracle = env.oracle(i);
-            actions[ACTIONS * i] = to_action(bot.target(&self.params, &v, Some(&oracle)));
+            let grip = |k: usize| oracle.route_grip(v.route, k);
+            actions[ACTIONS * i] = to_action(bot.target(&self.params, &v, Some(&grip)));
             actions[ACTIONS * i + 1] = 0.0;
         }
     }
@@ -304,3 +305,84 @@ pub const F0_PARAMS: Params = Params {
     grip_power: 1.066925,
     stop_ratio: 1.1136277,
 };
+
+/// How A+ turns the map into a grip: the expected soft-rubber grip is `mu_dry` where the floor
+/// is dry and `mu_slick` where it is slippery; where the map knows little the probability of
+/// slippery floor is pulled towards `p_unknown` (cautious: more than the base rate).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapGrip {
+    pub mu_dry: f32,
+    pub mu_slick: f32,
+    pub p_unknown: f32,
+}
+
+/// Starting point of the tuning of A+.
+pub const A_PLUS_GRIP_START: MapGrip = MapGrip { mu_dry: 0.6, mu_slick: 0.15, p_unknown: 0.1 };
+/// Tuned like A and F0 (`examples/tune_aplus.rs`, 90 sets, 2500 trips, validation worlds):
+/// 0.957 m/s on the selection worlds, 0.959 at 0.82% incidents on fresh validation worlds.
+pub const A_PLUS_GRIP: MapGrip =
+    MapGrip { mu_dry: 0.6, mu_slick: 0.12301995, p_unknown: 0.21632048 };
+pub const A_PLUS_PARAMS: Params = Params {
+    vmax: 1.5,
+    a_corner: 1.348282,
+    brake_ratio: 0.6549438,
+    goal_ratio: 1.1332153,
+    stop_margin: 0.08802302,
+    creep: 0.31114775,
+    react_time: 0.038245082,
+    react_dist: 0.0,
+    corner_window: 0.32515928,
+    corner_floor: 0.3973331,
+    err_gain: 0.0,
+    slip_thr: 0.28265205,
+    slip_ratio: 0.5852109,
+    slip_hold: 0.8185962,
+    grip_power: 1.1216061,
+    stop_ratio: 1.4768336,
+};
+
+/// A+: the tuned rules with the map's expected grip in place of the true one. Own sensor: no
+/// (the rules of A know only the slip they feel); the map is that of `shared_map` with the
+/// reports of all robots of a group.
+pub struct MapRules {
+    pub params: Params,
+    pub grip: MapGrip,
+    pub maps: crate::shared_map::SharedMaps,
+    bots: Vec<Bot>,
+}
+
+impl MapRules {
+    pub fn new(params: Params, grip: MapGrip, maps: crate::shared_map::SharedMaps) -> Self {
+        Self { params, grip, maps, bots: Vec::new() }
+    }
+}
+
+impl Driver for MapRules {
+    fn act(&mut self, env: &TaskEnv, actions: &mut [f32]) {
+        self.maps.update(env);
+        self.bots.resize_with(env.len(), Bot::default);
+        let per = env.robots_per_world();
+        let g = self.grip;
+        for (i, bot) in self.bots.iter_mut().enumerate() {
+            let v = env.view(i);
+            let mw = &self.maps.worlds[i / per];
+            let group = mw.group_of(i % per);
+            let now = env.world_of(i).0.time() as f32;
+            let grip = |k: usize| {
+                let k = k.min(v.route.p.len() - 1);
+                let (q, n) = (v.route.p[k], v.route.normal(k));
+                let mut best = (-1.0f32, 0.0f32);
+                for d in [0.0f32, 0.25, -0.25] {
+                    let (p, kn) = mw.belief(group, q.0 + n.0 * d, q.1 + n.1 * d, now);
+                    if p > best.0 {
+                        best = (p, kn);
+                    }
+                }
+                let p = best.1 * best.0 + (1.0 - best.1) * g.p_unknown;
+                g.mu_dry + (g.mu_slick - g.mu_dry) * p
+            };
+            actions[ACTIONS * i] = to_action(bot.target(&self.params, &v, Some(&grip)));
+            actions[ACTIONS * i + 1] = 0.0;
+        }
+    }
+}

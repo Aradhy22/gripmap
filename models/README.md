@@ -8,6 +8,8 @@ Small enough to keep in git. Formats are read by `crates/task/src/policy.rs` (ve
 | `C1..3.policy` | C: no floor knowledge, no memory | phase 3 |
 | `F1..3.policy` | F: true grip ahead (not possible on a real robot) | phase 3 |
 | `D1..3.policy` | D: grip sensor built in | phase 4 |
+| `E1..3.policy` | E and E-own: D's sensor and a floor map, shared or own (the group size is set when it runs) | phase 5 |
+| `Estar1.policy` | E*: the same with a perfect map of visited places (not possible on a real robot) | phase 5 |
 | `grip_sensor.bin` | grip sensor: last 2 s of readings to grip, own tyre factor, P(slippery) | phase 4 |
 
 Scores: `docs/results/`. Commands that made them: the `training_notes.md` there.

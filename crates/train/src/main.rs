@@ -27,7 +27,8 @@ fn main() {
     }
     let (n, seed) = (cfg.envs, cfg.seed);
     let result = match cfg.env.as_str() {
-        "task" if cfg.driver == "dsens" => sensed_run(&cfg),
+        "task" if cfg.driver == "dsens" => sensed_run(&cfg).map(|(t, _)| t),
+        "task" if cfg.driver == "emap" => mapped_run(&cfg),
         "task" => match TaskVec::for_driver(
             &cfg.driver,
             n,
@@ -56,7 +57,13 @@ fn main() {
 }
 
 /// Driver D-sensor: C with the frozen grip sensor in front.
-fn sensed_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
+fn sensed_run(cfg: &Config) -> Result<(fleet_train::ppo::Trainer, ()), String> {
+    let inner = sensed_env(cfg)?;
+    let mut env = inner;
+    run(cfg, &mut env).map(|t| (t, ()))
+}
+
+fn sensed_env(cfg: &Config) -> Result<fleet_train::sensed_env::SensedVec, String> {
     use fleet_task::model::{Fusion, Model, SENSOR_FEATURES, SensedPolicy, SensorNet};
     use fleet_task::{Extra, OBS};
     use fleet_train::sensed_env::SensedVec;
@@ -90,6 +97,37 @@ fn sensed_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
         layers: vec![],
     };
     let _ = Model::Sensed;
-    let mut env = SensedVec::new(inner, SensedPolicy { sensor, fusion, actor, rec: None });
+    Ok(SensedVec::new(inner, SensedPolicy { sensor, fusion, actor, rec: None }))
+}
+
+/// Drivers E and E*: the sensor of D and the shared map in front of the actor.
+fn mapped_run(cfg: &Config) -> Result<fleet_train::ppo::Trainer, String> {
+    use fleet_task::shared_map::{Groups, MapConfig, MapParams, Mode};
+    let mut sensed = sensed_env(cfg)?;
+    sensed.sensed.actor.obs = fleet_train::mapped_env::W;
+    let (hind, base) = fleet_task::shared_map::Hindsight::load(&cfg.hind)?;
+    let mut params = MapParams { base, ..MapParams::default() };
+    if !cfg.map.is_empty() {
+        params = MapParams::parse(&cfg.map)?;
+        if !cfg.map.contains("base=") {
+            params.base = base;
+        }
+    }
+    let groups = match cfg.groups.as_str() {
+        "random" => Groups::Random,
+        n => Groups::Size(n.parse().map_err(|_| format!("groups {n}"))?),
+    };
+    let mode = match cfg.map_mode.as_str() {
+        "reports" => Mode::Reports,
+        "oracle" => Mode::Oracle,
+        m => return Err(format!("map_mode {m}")),
+    };
+    let threads = if cfg.threads > 0 {
+        cfg.threads
+    } else {
+        std::thread::available_parallelism().map_or(1, |n| n.get())
+    };
+    let mapcfg = MapConfig { params, groups, mode, ..MapConfig::default() };
+    let mut env = fleet_train::mapped_env::MappedVec::new(sensed, mapcfg, hind, threads);
     run(cfg, &mut env)
 }

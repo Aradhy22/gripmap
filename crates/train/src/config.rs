@@ -88,6 +88,13 @@ config! {
     /// of the fusion of the tyre estimate over time (0 = none, for a GRU sensor).
     sensor: String = "".to_string(),
     kappa: f32 = 0.0,
+    /// Drivers E and E* (`--driver emap`): the hindsight sensor file, the map parameters
+    /// (`tau=300,sigma=0.25,...`, see `shared_map::MapParams`), `reports` or `oracle`, and the
+    /// sharing groups (`random` or a size).
+    hind: String = "".to_string(),
+    map: String = "".to_string(),
+    map_mode: String = "reports".to_string(),
+    groups: String = "random".to_string(),
     /// CSV log file ("" = none).
     log: String = "".to_string(),
     /// Checkpoint file ("" = none) and how often (iterations).

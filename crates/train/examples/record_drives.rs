@@ -6,6 +6,7 @@
 //!
 //! File: one JSON line, then `robots * steps` rows of `width` little-endian f32, robot by robot.
 //! A row is the 68 base observation values, then the labels (see `LABELS`).
+use fleet_task::model::Model;
 use fleet_task::policy::{Policy, PolicyDriver};
 use fleet_task::rules::{A_PARAMS, BlindRules, Params};
 use fleet_task::*;
@@ -44,12 +45,32 @@ fn main() {
     }
     cfg.extra.current_noise = get("--cur-noise", "0").parse().unwrap();
     cfg.extra.wheel_noise = get("--wheel-noise", "0").parse().unwrap();
+    // `--drivers d`: only the phase 4 drivers D1 to D3 (by robot index), at the caution
+    // given by `--caution` (a number), or drawn for every trip (`--caution drawn`).
+    let drivers = get("--drivers", "ca");
+    let fixed: Option<f32> = match get("--caution", "drawn").as_str() {
+        "drawn" => None,
+        x => Some(x.parse().unwrap()),
+    };
+    let models = ["models/D1.policy", "models/D2.policy", "models/D3.policy"];
+    if drivers == "d" {
+        cfg.extra.window = Model::load(models[0]).unwrap().window();
+    }
     let mut env = TaskEnv::new(cfg);
+    env.set_caution(fixed);
     let n = env.len();
+    let width_obs = env.obs_size();
     // Drivers by robot index: three C seeds (the caution is drawn for every trip) and rules
     // A at three corner allowances, twice each in turn so that every world has all of them.
-    let names = ["C1", "C2", "C3", "A0.7", "A1.2", "A2.5", "C1", "C2"];
+    let names: Vec<&str> = if drivers == "d" {
+        vec!["D1", "D2", "D3"]
+    } else {
+        vec!["C1", "C2", "C3", "A0.7", "A1.2", "A2.5", "C1", "C2"]
+    };
     let mk = |k: usize| -> Box<dyn Driver> {
+        if drivers == "d" {
+            return Model::load(models[k]).unwrap().driver(threads);
+        }
         match k {
             0 | 6 => pol("runs/phase3/c1.policy", threads),
             1 | 7 => pol("runs/phase3/c2.policy", threads),
@@ -73,7 +94,7 @@ fn main() {
         for (i, (s, inc)) in start.iter_mut().zip(incident.iter_mut()).enumerate() {
             let tr = env.truth(i);
             let row = &mut data[(i * steps + t) * width..(i * steps + t + 1) * width];
-            row[..OBS].copy_from_slice(&env.obs()[i * OBS..(i + 1) * OBS]);
+            row[..OBS].copy_from_slice(&env.obs()[i * width_obs..i * width_obs + OBS]);
             let pv = &env.privileged()[i * PRIVILEGED..(i + 1) * PRIVILEGED];
             row[OBS..].copy_from_slice(&[
                 tr.grip_soft,

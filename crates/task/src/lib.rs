@@ -38,6 +38,7 @@ pub mod policy;
 pub mod route;
 pub mod rules;
 pub mod score;
+pub mod shared_map;
 
 pub use env::*;
 pub use route::{DS, Route};
