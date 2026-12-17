@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim", "crates/viewer", "crates/task", "crates/train"]
+members = ["crates/sim", "crates/viewer", "crates/task", "crates/train", "crates/bench"]
 default-members = ["crates/sim", "crates/viewer"]
 
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
+license = "MIT OR Apache-2.0"
 
 # Optimise dependencies (Bevy) and the physics even in dev builds.
 [profile.dev]

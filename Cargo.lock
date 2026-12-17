@@ -2680,6 +2680,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-bench"
+version = "0.1.0"
+dependencies = [
+ "fleet-task",
+]
+
+[[package]]
 name = "fleet-sim"
 version = "0.1.0"
 dependencies = [

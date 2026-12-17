@@ -1,0 +1,16 @@
+[package]
+name = "fleet-bench"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The benchmark: reproduce the published table, score any driver by the whole protocol"
+
+[dependencies]
+fleet-task = { path = "../task" }
+
+[lib]
+name = "fleet_bench"
+
+[[bin]]
+name = "fleet-bench"
+path = "src/main.rs"

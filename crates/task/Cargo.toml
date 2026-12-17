@@ -2,6 +2,7 @@
 name = "fleet-task"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 description = "The mopped-floor task: environment, score and rule drivers"
 
 [dependencies]
