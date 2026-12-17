@@ -392,6 +392,18 @@ impl MapWorld {
             (((x - self.ox) / CELL).floor() as i32, ((y - self.oy) / CELL).floor() as i32);
         (cx >= 0 && cy >= 0 && cx < self.nx && cy < self.ny).then_some((cx, cy))
     }
+    /// Index of the cell containing `(x, y)`, if inside the hall.
+    pub fn cell_index(&self, x: f32, y: f32) -> Option<usize> {
+        self.cell_of(x, y).map(|(cx, cy)| self.index(cx, cy))
+    }
+    /// Centre of cell `idx`.
+    pub fn cell_centre(&self, idx: usize) -> (f32, f32) {
+        let (cx, cy) = (idx as i32 % self.nx, idx as i32 / self.nx);
+        (self.ox + (cx as f32 + 0.5) * CELL, self.oy + (cy as f32 + 0.5) * CELL)
+    }
+    pub fn n_cells(&self) -> usize {
+        (self.nx * self.ny) as usize
+    }
     fn index(&self, cx: i32, cy: i32) -> usize {
         (cy * self.nx + cx) as usize
     }

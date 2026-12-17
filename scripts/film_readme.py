@@ -66,6 +66,7 @@ mechanism on one stage and one seed, not a statistic.**
   lower caution setting (0.396, 0.503 and 0.398 with 10 robots sharing against 0.880, 0.596 and 0.594 alone, seeds 1 to 3), so it may drive
   faster everywhere else.
 - Seen in the E clips: after the newcomer has crossed the wet stretch calmly, most of the amber mark has turned blue. Calm driving on wet floor
-  feels like dry floor, and the map believes it. That is a real weakness of the map, not a drawing fault.
+  feels like dry floor, and the map believes it. That is how the map really behaves, not a drawing fault; it is rare in the task
+  (`docs/results/mapfix/RESULTS.md`).
 """
 open("media/README.md", "w").write(head + "\n".join(rows) + "\n" + tail)

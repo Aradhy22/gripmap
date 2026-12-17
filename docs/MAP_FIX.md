@@ -1,5 +1,8 @@
 # Fixing the map's weak spot (before phase 6)
 
+**Outcome: stopped at step 1.** Calm passes explain at most 0.6% of what the map misses, see
+`results/mapfix/RESULTS.md`.
+
 ## The problem
 In film shot 12 one robot slides on a wet stretch and marks it. The next one crosses it calmly, feels
 nothing, reports "dry", and most of the mark is gone although the floor is still wet (grip 0.20).

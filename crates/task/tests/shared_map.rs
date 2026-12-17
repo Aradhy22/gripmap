@@ -319,3 +319,42 @@ fn a_mapped_policy_survives_a_file_and_drives_the_same_with_any_threads() {
     assert_eq!(a, go(4, Groups::Size(10)));
     assert_ne!(a, go(1, Groups::Size(1)), "the map must reach the actor");
 }
+
+/// The checksums of the maps as they were when the results of phase 5 were made: a change of the
+/// map that alters them also alters those results.
+#[test]
+fn the_maps_of_phase_5_are_reproduced_bit_for_bit() {
+    let mut w = vec![0.0f32; HIND_IN];
+    for (k, v) in w.iter_mut().enumerate() {
+        *v = ((k * 7919 % 101) as f32 / 101.0 - 0.5) * 0.4;
+    }
+    let hind = Hindsight {
+        situation: None,
+        net: Policy {
+            obs: HIND_IN,
+            activation: Activation::Tanh,
+            mean: vec![0.0; HIND_IN],
+            std: vec![1.0; HIND_IN],
+            normalise: false,
+            layers: vec![Layer { inputs: HIND_IN, outputs: 1, weights: w, bias: vec![1.0] }],
+        },
+    };
+    let params = MapParams::parse("tau=60,sigma=0.25,gain=1.5,clip=5,prior=0.12,info0=3").unwrap();
+    let cfg = TaskConfig { worlds: 4, threads: 1, ..TaskConfig::default() };
+    let mut env = TaskEnv::new(cfg);
+    let mut maps = SharedMaps::new(
+        MapConfig { params, groups: Groups::Size(10), ..MapConfig::default() },
+        hind,
+        1,
+    );
+    let acts = vec![0.3f32; env.len() * ACTIONS];
+    maps.update(&env);
+    for _ in 0..200 {
+        env.step(&acts);
+        maps.update(&env);
+    }
+    let sums: Vec<u64> = maps.worlds.iter().map(|w| w.checksum()).collect();
+    assert_eq!(sums, PINNED);
+}
+const PINNED: [u64; 4] =
+    [6124344807389137562, 3762373802895441853, 18411700287496122926, 10317598177169259256];
