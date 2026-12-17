@@ -731,6 +731,11 @@ impl MappedDriver {
         let config = policy.map;
         Self { policy, config, states: Vec::new(), maps: None, threads }
     }
+
+    /// Probability of slick floor under robot `i` from its own sensor at the last step.
+    pub fn p_slippery(&self, i: usize) -> Option<f32> {
+        self.states.get(i).map(|s| sigmoid(s.last[SENSOR_FEATURES - 1]))
+    }
 }
 
 impl Driver for MappedDriver {

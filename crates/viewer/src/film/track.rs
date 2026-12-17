@@ -26,10 +26,16 @@ pub struct Sample {
     /// Sensor's probability of slick floor (NaN without sensor).
     pub p_slippery: f32,
     pub touched: bool,
+    /// What the shared map believes 2.5 m ahead: probability of slippery floor and how much is
+    /// known there (NaN without a map).
+    pub map_p: f32,
+    pub map_known: f32,
 }
 
 pub struct Track {
     pub samples: Vec<Sample>,
+    /// The other robots of a pair (poses and speeds only), one list per robot.
+    pub others: Vec<Vec<Sample>>,
     /// Time at which the safety system cut in, and where the robot was.
     pub trigger: Option<(f32, (f32, f32))>,
     /// Where the stop was triggered, from the task itself: distances are measured from here.
@@ -43,6 +49,8 @@ pub struct Track {
     /// When the robot first went beyond the 0.70 m while still moving.
     pub fail_t: Option<f32>,
     pub trip: Option<fleet_task::Trip>,
+    /// Trips of the other robots of a pair.
+    pub other_trips: Vec<fleet_task::Trip>,
     /// Time at which the trip ended (incident or goal), s.
     pub ended_at: Option<f32>,
 }
@@ -69,7 +77,10 @@ impl Track {
                 command: (0.0, 0.0),
                 p_slippery: f32::NAN,
                 touched: false,
+                map_p: f32::NAN,
+                map_known: f32::NAN,
             }],
+            others: Vec::new(),
             trigger: None,
             stop_from: (0.0, 0.0),
             rest_t: None,
@@ -77,18 +88,37 @@ impl Track {
             stop_failed: false,
             fail_t: None,
             trip: None,
+            other_trips: Vec::new(),
             ended_at: None,
         };
+        for k in 1..run.env.len() {
+            let o = run.env.world_of(0).0.robot(k);
+            let mut q = tr.samples[0];
+            (q.x, q.y, q.yaw) = (o.x, o.y, o.yaw);
+            tr.others.push(vec![q]);
+        }
+        let n_others = run.env.len() - 1;
         let mut t = 0.0f32;
         let mut calm = 0.0f32;
+        let mut last_map = (f32::NAN, f32::NAN);
+        let mut last_map_other = (f32::NAN, f32::NAN);
         while t < limit {
             let mut out = Vec::with_capacity(5);
-            run.step(|world, info| {
-                out.push((world.robot(0).clone(), *info));
+            run.step(|world, infos| {
+                out.push((world.robots().to_vec(), infos.to_vec()));
             });
             let p = run.p_slippery.unwrap_or(f32::NAN);
-            for (r, info) in out {
+            let n_out = out.len();
+            for (n_i, (robots, infos)) in out.into_iter().enumerate() {
+                let (r, info) = (&robots[0], &infos[0]);
                 t += CONTROL_STEP;
+                // The map changes once per task step: read it at the last control step of it.
+                if n_i + 1 == n_out {
+                    last_map = run
+                        .map_belief(0, r.x + 2.5 * r.yaw.cos(), r.y + 2.5 * r.yaw.sin())
+                        .unwrap_or((f32::NAN, f32::NAN));
+                }
+                let (map_p, map_known) = last_map;
                 let (vx, vy) = r.velocity();
                 let v = vx.hypot(vy);
                 if info.stop == 1 && tr.trigger.is_none() {
@@ -116,20 +146,46 @@ impl Track {
                     command: (info.command.linear, info.command.angular),
                     p_slippery: p,
                     touched: info.touched,
+                    map_p,
+                    map_known,
                 });
+                if n_i + 1 == n_out && robots.len() > 1 {
+                    let o = &robots[1];
+                    last_map_other = run
+                        .map_belief(1, o.x + 2.5 * o.yaw.cos(), o.y + 2.5 * o.yaw.sin())
+                        .unwrap_or((f32::NAN, f32::NAN));
+                }
+                for (k, o) in robots.iter().enumerate().skip(1) {
+                    let (ox, oy) = o.velocity();
+                    tr.others[k - 1].push(Sample {
+                        t,
+                        x: o.x,
+                        y: o.y,
+                        yaw: o.yaw,
+                        v: ox.hypot(oy),
+                        s: infos[k].s,
+                        stop: infos[k].stop,
+                        command: (infos[k].command.linear, infos[k].command.angular),
+                        p_slippery: f32::NAN,
+                        touched: infos[k].touched,
+                        map_p: if k == 1 { last_map_other.0 } else { f32::NAN },
+                        map_known: if k == 1 { last_map_other.1 } else { f32::NAN },
+                    });
+                }
                 if v < 0.02 && r.yaw_rate.abs() < 0.05 {
                     calm += CONTROL_STEP;
                 } else {
                     calm = 0.0;
                 }
             }
+            tr.other_trips.clone_from(&run.other_trips);
             if tr.trip.is_none()
                 && let Some(trip) = run.trip
             {
                 tr.trip = Some(trip);
                 tr.ended_at = Some(t);
             }
-            if tr.trip.is_some() && calm > 1.0 {
+            if tr.trip.is_some() && calm > 1.0 && tr.other_trips.len() >= n_others {
                 break;
             }
         }
@@ -161,6 +217,8 @@ impl Track {
                 command: (sim.command.linear, sim.command.angular),
                 p_slippery: f32::NAN,
                 touched: false,
+                map_p: f32::NAN,
+                map_known: f32::NAN,
             });
         };
         push(&sim);
@@ -170,6 +228,7 @@ impl Track {
         }
         Ok(Track {
             samples,
+            others: Vec::new(),
             trigger: None,
             stop_from: (0.0, 0.0),
             rest_t: None,
@@ -177,6 +236,7 @@ impl Track {
             stop_failed: false,
             fail_t: None,
             trip: None,
+            other_trips: Vec::new(),
             ended_at: None,
         })
     }
@@ -189,6 +249,24 @@ impl Track {
         }
         let s = self.at(t.min(self.rest_t.unwrap_or(t)));
         (s.x - self.stop_from.0).hypot(s.y - self.stop_from.1)
+    }
+
+    /// The same run seen from the other robot `k` (0 is the first of the others): its samples
+    /// become the main ones, the first robot's the others'.
+    pub fn following(&self, k: usize) -> Track {
+        Track {
+            samples: self.others[k].clone(),
+            others: vec![self.samples.clone()],
+            trigger: self.trigger,
+            stop_from: self.stop_from,
+            rest_t: self.rest_t,
+            stop_distance: self.stop_distance,
+            stop_failed: self.stop_failed,
+            fail_t: self.fail_t,
+            trip: self.other_trips.first().copied(),
+            other_trips: Vec::new(),
+            ended_at: self.ended_at,
+        }
     }
 
     pub fn duration(&self) -> f32 {
@@ -215,6 +293,8 @@ impl Track {
             command: (mix(a.command.0, b.command.0), mix(a.command.1, b.command.1)),
             p_slippery: mix(a.p_slippery, b.p_slippery),
             touched: a.touched || b.touched,
+            map_p: mix(a.map_p, b.map_p),
+            map_known: mix(a.map_known, b.map_known),
         }
     }
 

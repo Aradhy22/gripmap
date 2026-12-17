@@ -1,7 +1,7 @@
 //! The key list. The first entries make the hint row.
 
 /// Keys and what they do. `HINTS` of them (the first ones) are shown all the time.
-pub const KEYS: [(&str, &str); 16] = [
+pub const KEYS: [(&str, &str); 17] = [
     ("W A S D", "drive the selected robot"),
     ("[  ]  or click", "previous, next, pick robot"),
     ("Space", "spill water ahead of it"),
@@ -15,6 +15,7 @@ pub const KEYS: [(&str, &str); 16] = [
     ("N", "random floor"),
     ("F", "quality: low, medium, high"),
     ("T", "show paths in the hall"),
+    ("L", "shared floor map on and off (with --stage e)"),
     ("Esc", "quit"),
     ("", "A fleet robot you drive goes back"),
     ("", "to traffic 3 s after the last key"),

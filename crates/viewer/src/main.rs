@@ -12,6 +12,7 @@ mod geometry;
 mod hud;
 mod layout;
 mod look;
+mod maplayer;
 mod robot_model;
 mod robots;
 mod select;
@@ -33,9 +34,10 @@ fn main() {
     // Stray key presses must not disturb an automatic capture.
     let interactive = options.shot.is_none();
     let layout = layout::Layout::hall();
-    let sim = match options.fleet {
-        Some(n) => sim::Sim::fleet(n, options.seed, &layout),
-        None => {
+    let sim = match (&options.stage, options.fleet) {
+        (Some(kind), _) => film::live_sim(kind, options.seed, &layout),
+        (None, Some(n)) => sim::Sim::fleet(n, options.seed, &layout),
+        (None, None) => {
             Ok(sim::Sim::single(options.demo, options.payload, options.tyre, &layout, options.seed))
         }
     }
@@ -94,8 +96,14 @@ fn main() {
             floor::FloorPlugin,
             robot_model::RobotModelPlugin,
             robots::RobotsPlugin,
+            maplayer::MapLayerPlugin { interactive, on: options.stage.is_some() },
             select::SelectPlugin { interactive },
-            hud::HudPlugin { keys: options.keys, interactive, film: false },
+            hud::HudPlugin {
+                keys: options.keys,
+                interactive,
+                film: false,
+                wide_bar: options.stage.is_some(),
+            },
         ))
         .add_systems(FixedUpdate, sim::simulate.run_if(sim::is_ready))
         .add_systems(

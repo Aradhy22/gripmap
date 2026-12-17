@@ -41,6 +41,10 @@ pub enum DriverDef {
     Const(f32),
     /// D (seed 1) trained for this many million steps (runs/film/policies).
     DAt(u32),
+    /// E1 (driver with grip sensor and shared map) with robots in groups of 2, caution 0.396.
+    EShared,
+    /// The same policy and caution with a group of one: it reads only its own reports.
+    EOwn,
 }
 
 impl DriverDef {
@@ -56,6 +60,12 @@ impl DriverDef {
             DriverDef::D1 => pol("D1.policy", 0.577, false),
             DriverDef::F1 => pol("F1.policy", 0.0, true),
             DriverDef::Const(v) => DriverKind::Constant(v),
+            DriverDef::EShared => {
+                DriverKind::Mapped { file: "E1.policy".into(), caution: 0.396, group: 2 }
+            }
+            DriverDef::EOwn => {
+                DriverKind::Mapped { file: "E1.policy".into(), caution: 0.396, group: 1 }
+            }
             DriverDef::DAt(m) => {
                 let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runs/film/policies");
                 pol(&dir.join(format!("d1_{m}M.policy")).to_string_lossy(), 0.577, false)
@@ -71,6 +81,12 @@ impl DriverDef {
             DriverDef::F1 => "F1 (policy given the true grip ahead, caution 0.0)".into(),
             DriverDef::Const(v) => format!("fixed speed {v} m/s"),
             DriverDef::DAt(m) => format!("D seed 1 after {m} million steps (caution 0.577)"),
+            DriverDef::EShared => {
+                "E1 (policy with grip sensor and the shared map, robots in groups of 2, caution 0.396)".into()
+            }
+            DriverDef::EOwn => {
+                "E1 as E-own (same policy and caution 0.396, a group of one: only its own reports)".into()
+            }
         }
     }
 }
@@ -103,6 +119,17 @@ pub struct Clip {
     pub fleet: Option<(usize, u64, usize)>,
     /// Simulated seconds per video second (time lapse).
     pub speed: f32,
+    /// Shot 12: a second robot, the newcomer, starts after this many seconds from further back, the
+    /// robot of the clip is then the scout with the person's stop. Seed index of the validation
+    /// world (`Split::Test`, below the test worlds), age of the mop in seconds.
+    pub pair: Option<f32>,
+    pub seed_idx: u64,
+    pub age: f32,
+    /// The camera and the dashboard follow the newcomer, and the map layer is shown.
+    pub follow: bool,
+    pub map: bool,
+    /// How the example was picked, for the telemetry file.
+    pub selection: &'static str,
 }
 
 pub const STOP_STORY: f32 = 2.3;
@@ -119,6 +146,8 @@ pub struct Built {
     pub robot_hidden: bool,
     pub kind: DriverKind,
     pub plan: Plan,
+    /// The track of the newcomer, for the camera, when the clip follows it.
+    pub view: Option<Track>,
 }
 
 impl Clip {
@@ -128,6 +157,11 @@ impl Clip {
             None => Plan::free(self.wet, self.start_x),
         }
         .with_payload(self.payload)
+        .with_age(self.age)
+        .with_pair(self.pair.map(|hold| super::stage::Pair {
+            hold,
+            seed: fleet_sim::variety::world_seed(0, fleet_sim::Split::Test, self.seed_idx),
+        }))
     }
 
     pub fn build(&'static self, layout: &Layout, models: &Path) -> Result<Built, String> {
@@ -170,11 +204,17 @@ impl Clip {
             sim_t.push(t);
         }
         let frames = sim_t.len() as u32;
-        Ok(Built { clip: self, track, frames, sim_t, robot_hidden: self.hidden, kind, plan })
+        let view = (self.follow && !track.others.is_empty()).then(|| track.following(0));
+        Ok(Built { clip: self, track, frames, sim_t, robot_hidden: self.hidden, kind, plan, view })
     }
 }
 
 impl Built {
+    /// The track the camera and the numbers of the clip follow.
+    pub fn cam_track(&self) -> &Track {
+        self.view.as_ref().unwrap_or(&self.track)
+    }
+
     pub fn camera_pose(&self, f: u32, track: &Track, layout: &Layout) -> Pose {
         let dur = self.frames as f32 / FPS as f32;
         let mut p = self.clip.rig.pose(f as f32 / FPS as f32, dur, self.sim_t[f as usize], track);
@@ -224,7 +264,13 @@ impl Built {
                 sim.select(sel);
                 sim
             }
-            None => Sim::film(layout, Run::new(layout, self.plan, &self.kind, models)?),
+            None => {
+                let mut sim = Sim::film(layout, Run::new(layout, self.plan, &self.kind, models)?);
+                if self.view.is_some() {
+                    sim.select(1);
+                }
+                sim
+            }
         };
         // The viewer's fixed step shows the state one control step behind its own clock:
         // start one step ahead of the first displayed time.
@@ -249,8 +295,19 @@ impl Built {
         let trig = track.trigger.map_or("null".to_string(), |(t, at)| {
             format!("{{\"t_sim\":{t:.3},\"x\":{:.3},\"y\":{:.3}}}", at.0, at.1)
         });
+        let selection = if self.clip.selection.is_empty() {
+            String::new()
+        } else {
+            format!("\"selection\":\"{}\",", self.clip.selection)
+        };
+        let pair = self.plan.pair.map_or(String::new(), |p| {
+            format!(
+                "\"pair\":{{\"newcomer_waits_s\":{},\"world_seed\":{},\"seed_index\":{},\"mop_age_s\":{},\"scout_stop_into_stretch_m\":{}}},",
+                p.hold, p.seed, self.clip.seed_idx, self.clip.age, self.clip.stop.unwrap_or(0.0)
+            )
+        });
         format!(
-            "\"driver\":\"{}\",\"wet\":{},\"sim_start\":{:.3},\"trigger\":{trig},\"stop_distance_m\":{:.3},\"stop_limit_m\":0.7,\"stop_failed\":{},\"trip\":{trip},\"stage\":{{\"stretch_x\":[{},{}],\"stretch_y\":[{},{}],\"route\":[[{},{}],[{},{}],[{},{}]]}}",
+            "{selection}{pair}\"driver\":\"{}\",\"wet\":{},\"sim_start\":{:.3},\"trigger\":{trig},\"stop_distance_m\":{:.3},\"stop_limit_m\":0.7,\"stop_failed\":{},\"trip\":{trip},\"stage\":{{\"stretch_x\":[{},{}],\"stretch_y\":[{},{}],\"route\":[[{},{}],[{},{}],[{},{}]]}}",
             if self.clip.fleet.is_some() {
                 "traffic (the fleet's route planner, not a trained driver)".to_string()
             } else {
@@ -336,6 +393,12 @@ const fn clip(
         key: false,
         fleet: None,
         speed: 1.0,
+        pair: None,
+        seed_idx: 0,
+        age: super::stage::AGE,
+        follow: false,
+        map: false,
+        selection: "",
     }
 }
 
@@ -1062,7 +1125,127 @@ pub static CLIPS: &[Clip] = &[
         OVER,
         true,
     ),
+    // 12 the shared map: one robot (the scout) meets the person on the fresh mop and feels it; a second
+    // robot (the newcomer), that has not been there, starts later on the same route.
+    pair_clip(
+        "12_shared_chase",
+        "Driver E with robots sharing a map: the scout meets the person in the wet stretch, slides and feels it; its report fills the map; the newcomer, behind it, slows before the stretch. Chase camera on the newcomer, the shared map on the floor (blue dry, amber slippery, clear unknown).",
+        DriverDef::EShared,
+        CHASE,
+        true,
+        true,
+    ),
+    pair_clip(
+        "12_shared_overhead",
+        "The same run from above, the map on the floor: it fills in where the scout slid, and the newcomer slows before that place.",
+        DriverDef::EShared,
+        OVER_WIDE,
+        true,
+        true,
+    ),
+    pair_clip(
+        "12_shared_side",
+        "The same run from the side, fixed camera on the stretch.",
+        DriverDef::EShared,
+        WIDE_SIDE,
+        false,
+        true,
+    ),
+    pair_clip(
+        "12_split_E_overhead",
+        "Split screen, right half: E (reports shared in groups of two), same stage, floor and seed. The newcomer slows before the stretch.",
+        DriverDef::EShared,
+        OVER_WIDE,
+        true,
+        true,
+    ),
+    pair_clip(
+        "12_split_Eown_overhead",
+        "Split screen, middle: the same policy at the same caution with a group of one (E-own): nothing arrives from the scout and the newcomer enters at full speed.",
+        DriverDef::EOwn,
+        OVER_WIDE,
+        false,
+        true,
+    ),
+    pair_clip(
+        "12_split_D_overhead",
+        "Split screen, left half: D (grip sensor, no map), same stage, floor and seed. The newcomer enters at speed and slows only once it feels the floor.",
+        DriverDef::D1,
+        OVER_WIDE,
+        true,
+        false,
+    ),
+    pair_clip(
+        "12_split_E_side",
+        "As 12_split_E_overhead, fixed side camera.",
+        DriverDef::EShared,
+        WIDE_SIDE,
+        false,
+        true,
+    ),
+    pair_clip(
+        "12_split_Eown_side",
+        "As 12_split_Eown_overhead, fixed side camera.",
+        DriverDef::EOwn,
+        WIDE_SIDE,
+        false,
+        true,
+    ),
+    pair_clip(
+        "12_split_D_side",
+        "As 12_split_D_overhead, fixed side camera.",
+        DriverDef::D1,
+        WIDE_SIDE,
+        false,
+        false,
+    ),
 ];
+
+/// How the example of shot 12 was picked (also in `media/README.md`).
+const SELECTION_12: &str = "Illustration, not a statistic. The world seed was picked from the 40 validation world seeds (Split::Test indices 0 to 39, none of the test worlds) as the one where the newcomer of E-own entered the stretch fastest compared with the newcomer of E (0.40 m/s; over the 40 seeds: smallest 0.24, median 0.30, largest 0.40; nobody had an incident in any of them). Mop age 160 s and the scout's stop 0.8 m into the stretch were chosen by me, after a fresh mop (age 0) made E fail its stop in every seed.";
+
+/// A clip of shot 12: the stage with two robots.
+const fn pair_clip(
+    name: &'static str,
+    what: &'static str,
+    driver: DriverDef,
+    rig: Rig,
+    panels: bool,
+    map: bool,
+) -> Clip {
+    Clip {
+        pair: Some(6.0),
+        seed_idx: 9,
+        age: 160.0,
+        follow: true,
+        map,
+        selection: SELECTION_12,
+        limit: false,
+        ..clip(
+            name,
+            12,
+            what,
+            "illustration of the mechanism on one stage and seed, not a statistic; sharing helps by 0.041 m/s at equal 1% incidents in the test (docs/results/phase5/RESULTS.md); it does not make the first metre safer",
+            true,
+            Some(0.8),
+            driver,
+            if matches!(rig, Rig::Dolly { .. }) { T::Abs(4.0) } else { T::Abs(2.0) },
+            T::Abs(25.0),
+            None,
+            rig,
+            panels,
+        )
+    }
+}
+
+/// Fixed wide view of the whole stretch and its approach from the side of the aisle (shot 12).
+const WIDE_SIDE: Rig = Rig::Dolly {
+    from: Vec3::new(1.6, 1.8, -1.85),
+    to: Vec3::new(1.6, 1.8, -1.85),
+    look_from: Vec3::new(1.4, 0.2, 0.5),
+    look_to: Vec3::new(1.4, 0.2, 0.5),
+    fov: 82.0,
+};
 
 const FIXED_SIDE: Rig = Rig::Dolly {
     from: Vec3::new(1.6, 1.15, -1.9),

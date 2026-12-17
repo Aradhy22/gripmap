@@ -56,6 +56,8 @@ pub struct FilmConfig {
     pub stills: Option<Vec<u32>>,
     /// Drawn this many times larger in each direction (default `SUPERSAMPLE`).
     pub ss: f32,
+    /// The shared map is drawn on the floor.
+    pub map_layer: bool,
     /// A soft extra key light over the robot's start (the hero shots).
     pub key: Option<(f32, f32)>,
 }
@@ -132,7 +134,7 @@ pub fn run(clip: &'static Clip, mut cfg: FilmConfig, models: PathBuf) -> Result<
         built.sim_t[built.frames as usize - 1]
     );
     // Camera paths are checked before anything is drawn.
-    built.check_cameras(&layout, &built.track)?;
+    built.check_cameras(&layout, built.cam_track())?;
 
     let sim = built.make_sim(&layout, &models)?;
     let person = if clip.person { PersonPlan::from_track(&built.track) } else { None };
@@ -205,8 +207,14 @@ pub fn run(clip: &'static Clip, mut cfg: FilmConfig, models: PathBuf) -> Result<
     // The slip ring on the floor is a graphic: never in the film.
     app.insert_resource(crate::robots::HideHalos);
     if cfg.panels {
-        app.add_plugins(crate::hud::HudPlugin { keys: false, interactive: false, film: true });
+        app.add_plugins(crate::hud::HudPlugin {
+            keys: false,
+            interactive: false,
+            film: true,
+            wide_bar: true,
+        });
     }
+    app.add_plugins(crate::maplayer::MapLayerPlugin { interactive: false, on: cfg.map_layer });
     app.run();
     Ok(())
 }
@@ -358,7 +366,7 @@ fn film_frame(
     let sim_t = built.sim_t[f as usize];
     *clock =
         FilmClock { sim_t, video_t: f as f32 / FPS as f32, stopping: built.track.stopping(sim_t) };
-    let pose = built.camera_pose(f, &built.track, &layout);
+    let pose = built.camera_pose(f, built.cam_track(), &layout);
     apply_pose(&pose, &mut camera);
     let hide = built.robot_hidden;
     for (_, mut v) in &mut bodies {
@@ -523,7 +531,8 @@ fn telemetry_row(
     use super::person::{AHEAD, LIMIT};
     // The state drawn: between the last two control steps. Use the track for the motion
     // values at the displayed time (they are the same numbers, and not delayed).
-    let s = plan.built.track.at(clock.sim_t);
+    let s = plan.built.cam_track().at(clock.sim_t);
+    let scout = plan.built.view.as_ref().map(|_| plan.built.track.at(clock.sim_t));
     let size = cfg.size;
     let robot_bv = camera::bv(s.x, s.y, 0.0);
     let (sn, cs) = s.yaw.sin_cos();
@@ -567,7 +576,7 @@ fn telemetry_row(
     let cols = m.to_cols_array_2d();
     let _ = (cols, eps);
     format!(
-        "{{\"frame\":{frame},\"t_video\":{:.5},\"t_sim\":{:.5},\"camera\":{{\"pos\":[{},{},{}],\"look\":[{},{},{}],\"fov_y_deg\":{},\"aspect\":{:.5},\"size\":[{},{}]}},\"robot\":{{\"x\":{},\"y\":{},\"yaw\":{},\"speed\":{},\"speed_cmd\":{},\"route_s\":{},\"p_slippery\":{},\"stop\":\"{}\",\"stop_distance\":{},\"stop_limit\":0.7,\"centre_px\":{},\"wheels_px\":[{}]}},\"person\":{}}}",
+        "{{\"frame\":{frame},\"t_video\":{:.5},\"t_sim\":{:.5},\"camera\":{{\"pos\":[{},{},{}],\"look\":[{},{},{}],\"fov_y_deg\":{},\"aspect\":{:.5},\"size\":[{},{}]}},\"robot\":{{\"x\":{},\"y\":{},\"yaw\":{},\"speed\":{},\"speed_cmd\":{},\"route_s\":{},\"p_slippery\":{},\"stop\":\"{}\",\"stop_distance\":{},\"stop_limit\":0.7,\"centre_px\":{},\"wheels_px\":[{}]}},\"person\":{},\"map_ahead\":{},\"scout\":{}}}",
         clock.video_t,
         clock.sim_t,
         num(pose.pos.x),
@@ -592,6 +601,21 @@ fn telemetry_row(
         pair(project(pose, size, robot_bv + Vec3::Y * 0.25)),
         wheels.join(","),
         person.unwrap_or_else(|| "null".into()),
+        if s.map_p.is_finite() {
+            format!(
+                "{{\"p_slippery\":{},\"known\":{},\"metres_ahead\":2.5}}",
+                num(s.map_p),
+                num(s.map_known)
+            )
+        } else {
+            "null".into()
+        },
+        scout.map_or("null".into(), |q| format!(
+            "{{\"x\":{},\"y\":{},\"speed\":{}}}",
+            num(q.x),
+            num(q.y),
+            num(q.v)
+        )),
     )
 }
 

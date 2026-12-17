@@ -43,4 +43,29 @@ measured to where the robot really comes to rest, also when that is beyond the l
 | File | Length | Driver | Seed | What it shows | Typical or rare | Still |
 |---|---|---|---|---|---|---|
 """
-open("media/README.md", "w").write(head + "\n".join(rows) + "\n")
+tail = """
+## Shot 12: how the example was picked
+
+The clips `12_*` show two robots on the stage with the real drivers and the real shared map (the map on the floor is
+the drivers' own belief, made from the reports of the robots, never the true floor). **They are an illustration of the
+mechanism on one stage and one seed, not a statistic.**
+
+- Scout: meets the person 0.8 m into the mopped stretch (mop age 160 s), slides, feels it, reports. Newcomer: starts 6 s
+  later from further back, has never been on the stretch. For the newcomer no person steps in.
+- World seed: one of the 40 validation worlds (`Split::Test` indices 0 to 39, none of the test worlds), chosen as the one
+  where the newcomer of E-own entered the stretch fastest compared with the newcomer of E: 0.40 m/s faster; over all 40
+  seeds the difference was 0.24 to 0.40 m/s, median 0.30; nobody had an incident in any of them
+  (`runs/film/shot12_seeds.txt`, `fleet-viewer --film-probe12`). Mop age and stop place were chosen by hand: with a fresh mop
+  E failed its own protective stop in every seed (that stage is harder than the average task trip).
+- Same policy for E and E-own (E1, caution 0.396, groups of 2 against a group of one), so that sharing is the only
+  difference. D1 (caution 0.577) for the left half of the split screen.
+- Newcomer entering the stretch (x = 0): E 1.05 m/s, E-own 1.46, D 1.46 (D slows to 1.06 on average inside the stretch after it
+  feels it). The test statistic is smaller: E is 0.041 m/s faster than E-own at equal 1% incidents
+  (`docs/results/phase5/RESULTS.md`). Sharing does not make the first metre safer (same file), and these clips do not show that.
+- Why a robot that slows here is faster on average: told where the floor is slippery, the same policy reaches 1% incidents at a
+  lower caution setting (0.396, 0.503 and 0.398 with 10 robots sharing against 0.880, 0.596 and 0.594 alone, seeds 1 to 3), so it may drive
+  faster everywhere else.
+- Seen in the E clips: after the newcomer has crossed the wet stretch calmly, most of the amber mark has turned blue. Calm driving on wet floor
+  feels like dry floor, and the map believes it. That is a real weakness of the map, not a drawing fault.
+"""
+open("media/README.md", "w").write(head + "\n".join(rows) + "\n" + tail)

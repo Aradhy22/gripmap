@@ -23,8 +23,8 @@ const RIGHT_WIDTH: f32 = 346.0;
 pub const WHEEL_VIEW: Vec2 = Vec2::new(122.0, 140.0);
 pub const GRAPH: Vec2 = Vec2::new(256.0, 40.0);
 
-pub fn spawn_all(commands: &mut Commands, fonts: &Fonts, film: bool) {
-    top_bar(commands, fonts, film);
+pub fn spawn_all(commands: &mut Commands, fonts: &Fonts, film: bool, wide_bar: bool) {
+    top_bar(commands, fonts, wide_bar);
     alerts(commands, fonts);
     left_column(commands, fonts);
     floor_card(commands, fonts);
@@ -165,6 +165,7 @@ fn gauge(parent: &mut ChildSpawnerCommands, fonts: &Fonts) {
             bar(r, Bar::Gauge, Val::Auto, 10.0, None);
             value(r, fonts, Field::GaugeValue, 15.0, Face::MonoBold, 110.0, Justify::Right);
         });
+        value(c, fonts, Field::MapAhead, 12.0, Face::Sans, 0.0, Justify::Left);
     });
 }
 

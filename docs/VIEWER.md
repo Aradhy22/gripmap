@@ -13,6 +13,8 @@ Axes: sim (x forward, y left, z up) is Bevy (x, z, -y). Metres everywhere.
 |---|---|
 | `main.rs` | App setup, command line, window |
 | `sim.rs` | `Sim` resource: floor, drivers, ghost, demo script, fixed-step system, keys |
+| `maplayer.rs` | The shared floor map as a layer on the floor (key L) |
+| `film/` | Film mode and the stage: see `FILM.md` |
 | `layout.rs` | Plain data: hall size, racks, objects, floor zones, puddles, obstacle rectangles |
 | `environment.rs` | Building, racks, props, markings, lamps |
 | `floor.rs` + `assets/shaders/floor.wgsl` | Floor material |
@@ -106,6 +108,17 @@ second cue such as an icon, word or position.
 - **Alerts**: one line under the top bar: sliding, overload, driver cutting power,
   battery cut-off, collision.
 - **Keys**: a compact hint row; H shows the full list and hides it again.
+
+## Shared floor map (phase 5)
+
+`fleet-viewer --stage d|e|e-own [--seed IDX]` runs two robots on the film's stage with trained drivers (D, E with
+robots in groups of two, E-own with a group of one); the keys drive nothing, `[ ]` choose the robot and the dashboard
+follows it. **L** switches the map layer on the floor: per 0.25 m cell the colour is the believed probability of
+slippery floor (blue dry, amber to red slippery) and the opacity how much is known, so unreported places are clear and the
+layer fades as the map forgets (60 s time constant of the fitted map). It reads the selected robot's group map
+(`MappedDriver.maps`, made from reports only) and never the true floor. The dashboard (Drivetrain, Motion, grip
+card) shows for E the sensor's chance of slippery floor and what the map says 3 m ahead; the small hall map then
+shows the true grip, labelled as such, for comparison. Not available in demo and fleet modes (their drivers have no map).
 
 Readouts change at most 10 times a second and have fixed width. Layout must hold from
 1280 x 720 to 4K, follow the display scale, and never overlap.

@@ -46,7 +46,27 @@ mannequin or a red light curtain with the 0.70 m line on the floor), never a bad
 | 09 | Fleet | 12 robots working | overview; chase through traffic; timelapse from above |
 | 10 | Learning | the same route with a policy after 1, 5, 20 and 150 million steps | overhead; chase |
 | 11 | First metre | D enters the wet stretch, person steps out at once: what phase 5 is about | side; overhead |
-| 12 | Shared map (after phase 5) | one robot feels, the others slow down | same cameras as 06 and 08 |
+| 12 | Shared map | one robot feels, a robot that has not been there slows before the stretch; D, E-own and E side by side | chase (follows the newcomer), overhead and fixed side as in 06 and 08 |
 
 Camera moves are slow and simple with eased starts and ends. Every shot runs 1 to 2 s longer at both
 ends than needed, for cutting.
+
+## Shot 12, the shared map (phase 5)
+
+Two robots on the stage: the *scout* meets the person 0.8 m into the mopped stretch (mop age 160 s), slides and
+feels it; the *newcomer* stands at the far end of the aisle for 6 s and then drives the same route, so that it has
+never been on the stretch. Drivers: E1 with robots in groups of two (reports shared, caution 0.396), the same
+policy with a group of one (E-own, same caution, so that sharing is the only difference), and D1 for the split
+screen. The map is drawn on the floor (key L in the viewer; always on in `12_shared_*` and the E clips): blue is
+believed dry, amber to red slippery, clear nothing known, and it fades as the map does. It is the driver's real
+map, made from reports, never the true floor. Clips: `12_shared_chase|overhead|side` (clean, `chase` and `overhead`
+also with panels), `12_split_D|Eown|E_overhead|side` for a split screen.
+
+How the example was picked and what it is worth: world seed from the 40 validation worlds (`Split::Test`
+indices 0 to 39, none of the test worlds), the one with the largest difference in entry speed between E and E-own
+(0.40 m/s; over all 40: 0.24 to 0.40, median 0.30; nobody had an incident). Mop age and the scout's stop place were
+chosen by hand (a fresh mop made E fail its own stop in every seed). It is an illustration of the mechanism on one
+stage, not a statistic: the statistic is in `docs/results/phase5/RESULTS.md` (E is 0.041 m/s faster than E-own at
+equal 1% incidents). Sharing does **not** make the first metre safer (RESULTS.md); these clips show a robot slowing
+before a place that another robot has already felt, nothing else. No person steps in for the newcomer.
+`fleet-viewer --film-probe12` repeats the search; `fleet-viewer --stage d|e|e-own [--seed IDX]` runs the same pair live.

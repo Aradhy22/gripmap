@@ -78,13 +78,15 @@ pub struct Options {
     pub size: (u32, u32),
     /// True when --size was given (the window is then fixed at that size).
     pub sized: bool,
+    /// `--stage D|E|E-own`: two robots on the film's stage with this driver (shot 12 live).
+    pub stage: Option<String>,
     /// Save a screenshot after this many simulated seconds, then quit.
     pub shot: Option<(PathBuf, f32)>,
 }
 
 const USAGE: &str = "usage: fleet-viewer [--demo] [--fleet [N]] [--seed S] [--select NO] [--chase] \
 [--camera chase|orbit|plan|cinematic|overview] [--quality low|medium|high] [--payload KG] [--keys] \
-[--size WIDTH HEIGHT] [--tyre soft|pu75|pu92|pneumatic] [--fps] [--screenshot FILE.png SECONDS]";
+[--size WIDTH HEIGHT] [--tyre soft|pu75|pu92|pneumatic] [--stage d|e|e-own] [--fps] [--screenshot FILE.png SECONDS]";
 
 pub fn parse_args() -> Result<Options, String> {
     parse_from(std::env::args().skip(1))
@@ -104,6 +106,7 @@ pub fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Options, Str
         keys: false,
         size: (1280, 760),
         sized: false,
+        stage: None,
         shot: None,
     };
     let (mut tyre_given, mut payload_given) = (false, false);
@@ -111,6 +114,13 @@ pub fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Options, Str
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--demo" => options.demo = true,
+            "--stage" => {
+                options.stage = Some(
+                    args.next()
+                        .filter(|s| matches!(s.as_str(), "d" | "e" | "e-own"))
+                        .ok_or("--stage needs one of: d, e, e-own")?,
+                );
+            }
             "--chase" => options.camera = Some(CameraMode::Chase),
             "--fps" => options.fps = true,
             "--keys" => options.keys = true,
@@ -188,6 +198,9 @@ pub fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Options, Str
             }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
+    }
+    if options.stage.is_some() && (options.fleet.is_some() || options.demo) {
+        return Err("--stage is its own scene: not with --fleet or --demo".into());
     }
     if options.fleet.is_some() {
         if options.demo {
@@ -380,8 +393,8 @@ pub struct Sim {
 
 /// One control step of the stage, kept until the viewer's fixed step asks for it.
 pub struct FilmSnap {
-    pub robot: Robot,
-    pub info: fleet_task::SubInfo,
+    pub robots: Vec<Robot>,
+    pub infos: Vec<fleet_task::SubInfo>,
 }
 
 /// Film mode: the stage run and the control steps it has made but the viewer has not yet used
@@ -393,6 +406,9 @@ pub struct FilmFeed {
     pub info: Option<fleet_task::SubInfo>,
     /// Sensor probability of slick floor at the last task step.
     pub p_slippery: Option<f32>,
+    /// What the last control step did to every robot, and every robot's sensor probability.
+    pub infos: Vec<fleet_task::SubInfo>,
+    pub p_slips: Vec<Option<f32>>,
 }
 
 impl Sim {
@@ -402,18 +418,24 @@ impl Sim {
         let hall = layout.sim_hall();
         let st = crate::film::stage::stage(layout, run.plan);
         let spec = st.spec.clone();
-        let world = World::from_parts(
-            hall.clone(),
-            st.floor.clone(),
-            vec![spec.clone()],
-            Some(vec![st.start]),
-            st.seed,
-        );
+        let mut specs = vec![spec.clone()];
+        let mut poses = vec![st.start];
+        for o in &st.others {
+            specs.push(o.spec.clone());
+            poses.push(o.start);
+        }
+        let world = World::from_parts(hall.clone(), st.floor.clone(), specs, Some(poses), st.seed);
         let mut sim = Self::assemble(world, None, hall, st.floor, st.seed);
         sim.tyre = spec.params.tyre.kind;
         sim.payload = spec.params.payload.mass;
-        sim.film =
-            Some(Box::new(FilmFeed { run, queue: VecDeque::new(), info: None, p_slippery: None }));
+        sim.film = Some(Box::new(FilmFeed {
+            run,
+            queue: VecDeque::new(),
+            info: None,
+            p_slippery: None,
+            infos: Vec::new(),
+            p_slips: Vec::new(),
+        }));
         sim
     }
 
@@ -734,14 +756,19 @@ impl Sim {
         let Some(mut feed) = self.film.take() else { return };
         if feed.queue.is_empty() {
             let FilmFeed { run, queue, .. } = &mut *feed;
-            run.step(|world, info| {
-                queue.push_back(FilmSnap { robot: world.robot(0).clone(), info: *info })
+            run.step(|world, infos| {
+                queue.push_back(FilmSnap { robots: world.robots().to_vec(), infos: infos.to_vec() })
             });
             feed.p_slippery = feed.run.p_slippery;
+            let n = feed.run.env.len();
+            feed.p_slips = (0..n).map(|i| feed.run.driver.p_slippery_at(i)).collect();
         }
         if let Some(snap) = feed.queue.pop_front() {
-            feed.info = Some(snap.info);
-            *self.world.robot_mut(0) = snap.robot;
+            feed.info = snap.infos.first().copied();
+            feed.infos = snap.infos.clone();
+            for (k, r) in snap.robots.into_iter().enumerate() {
+                *self.world.robot_mut(k) = r;
+            }
         }
         self.film = Some(feed);
     }
@@ -878,6 +905,22 @@ pub fn keyboard(
     mut exit: MessageWriter<AppExit>,
 ) {
     let sim = &mut *sim;
+    if sim.film.is_some() {
+        // A stage run (--stage): the drivers drive; only choosing the robot, paths and quitting work.
+        if keys.just_pressed(KeyCode::BracketRight) {
+            sim.select_next(1);
+        }
+        if keys.just_pressed(KeyCode::BracketLeft) {
+            sim.select_next(-1);
+        }
+        if keys.just_pressed(KeyCode::KeyT) {
+            sim.show_trails = !sim.show_trails;
+        }
+        if keys.just_pressed(KeyCode::Escape) {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     let fleet = sim.is_fleet();
     let axis = |plus: [KeyCode; 2], minus: [KeyCode; 2]| {
         keys.any_pressed(plus) as i8 as f32 - keys.any_pressed(minus) as i8 as f32

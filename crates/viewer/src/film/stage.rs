@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use fleet_sim::{
     CONTROL_STEP, Floor, Surface, TyreType, rng::Rng, sensors::Imu, variety::RobotSpec,
 };
-use fleet_task::model::{Model, SensedDriver};
+use fleet_task::model::{MappedDriver, Model, SensedDriver};
 use fleet_task::policy::PolicyDriver;
 use fleet_task::rules::{A_PARAMS, BlindRules, Params};
-use fleet_task::{ACTIONS, Driver, Extra, Stage, SubInfo, TaskConfig, TaskEnv, Trip};
+use fleet_task::shared_map::Groups;
+use fleet_task::{ACTIONS, Driver, Extra, Stage, StageRobot, SubInfo, TaskConfig, TaskEnv, Trip};
 
 use crate::layout::{self, Layout};
 
@@ -32,6 +33,8 @@ pub fn wet_s() -> f32 {
 }
 
 pub const AGE: f32 = 0.0;
+/// Where the newcomer of a pair starts.
+pub const NEWCOMER_X: f32 = -10.5;
 pub const PAYLOAD: f32 = 20.0;
 pub const TYRE: TyreType = TyreType::SoftRubber;
 
@@ -49,6 +52,18 @@ pub struct Plan {
     pub start_x: f32,
     /// Payload on the deck, kg.
     pub payload: f32,
+    /// Two robots in the hall (shot 12): see [`Pair`].
+    pub pair: Option<Pair>,
+}
+
+/// Robot 0, the scout, drives from the plan's start and may have the person's stop; robot 1, the
+/// newcomer, starts at `NEWCOMER_X` and stands still for `hold` seconds. Both drive the same route
+/// over the same mopped stretch.
+/// `seed` is the world seed (the noise of the sensors and the dirt of the reports).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pair {
+    pub hold: f32,
+    pub seed: u64,
 }
 
 impl Plan {
@@ -61,12 +76,23 @@ impl Plan {
             stop_s: Some(wet_s() + metres),
             start_x: START.0,
             payload: PAYLOAD,
+            pair: None,
         }
     }
 
     /// No stop at all, the route starting at `start_x`.
     pub fn free(wet: bool, start_x: f32) -> Self {
-        Self { wet, age: AGE, tyre: TYRE, stop_s: None, start_x, payload: PAYLOAD }
+        Self { wet, age: AGE, tyre: TYRE, stop_s: None, start_x, payload: PAYLOAD, pair: None }
+    }
+
+    pub fn with_age(mut self, age: f32) -> Self {
+        self.age = age;
+        self
+    }
+
+    pub fn with_pair(mut self, pair: Option<Pair>) -> Self {
+        self.pair = pair;
+        self
     }
 
     pub fn with_payload(mut self, kg: f32) -> Self {
@@ -83,6 +109,7 @@ impl Plan {
             stop_s: Some(WET_X.0 - start_x + metres),
             start_x,
             payload: PAYLOAD,
+            pair: None,
         }
     }
 }
@@ -132,17 +159,33 @@ pub fn floor(layout: &Layout, wet: bool, age: f32) -> Floor {
 
 /// The stage as `TaskEnv::stage` wants it.
 pub fn stage(layout: &Layout, plan: Plan) -> Stage {
+    let route = |x: f32| -> Vec<(f32, f32)> {
+        std::iter::once((x, ROUTE[0].1)).chain(ROUTE[1..].iter().copied()).collect()
+    };
+    let others = plan
+        .pair
+        .map(|_| {
+            vec![StageRobot {
+                spec: spec(plan.tyre, plan.payload),
+                start: (NEWCOMER_X, START.1, 0.0),
+                route: route(NEWCOMER_X),
+                passes: PASSES,
+                stops: vec![],
+                hold: plan.pair.map_or(0.0, |p| p.hold),
+            }]
+        })
+        .unwrap_or_default();
     Stage {
         hall: layout.sim_hall(),
         floor: floor(layout, plan.wet, plan.age),
         spec: spec(plan.tyre, plan.payload),
         start: (plan.start_x, START.1, 0.0),
-        route: std::iter::once((plan.start_x, ROUTE[0].1))
-            .chain(ROUTE[1..].iter().copied())
-            .collect(),
+        route: route(plan.start_x),
         passes: PASSES,
         stops: plan.stop_s.into_iter().collect(),
-        seed: 20_261_216,
+        seed: plan.pair.map_or(20_261_216, |p| p.seed),
+        hold: 0.0,
+        others,
     }
 }
 
@@ -155,12 +198,15 @@ pub enum DriverKind {
     Policy { file: PathBuf, caution: f32, known: bool },
     /// Always the same target speed in m/s, whatever the floor (shot 03).
     Constant(f32),
+    /// Driver E from a policy file: caution c, and how many robots share a map (1: E-own).
+    Mapped { file: PathBuf, caution: f32, group: usize },
 }
 
 pub enum FilmDriver {
     Rules(Box<BlindRules>),
     Policy(Box<PolicyDriver>),
     Sensed(Box<SensedDriver>),
+    Mapped(Box<MappedDriver>),
     Constant(f32),
 }
 
@@ -170,6 +216,7 @@ impl Driver for FilmDriver {
             Self::Rules(d) => d.act(env, actions),
             Self::Policy(d) => d.act(env, actions),
             Self::Sensed(d) => d.act(env, actions),
+            Self::Mapped(d) => d.act(env, actions),
             Self::Constant(v) => {
                 actions[0] = (2.0 * *v / fleet_task::V_MAX - 1.0).clamp(-1.0, 1.0);
                 actions[1] = 0.0;
@@ -181,8 +228,14 @@ impl Driver for FilmDriver {
 impl FilmDriver {
     /// What the grip sensor of D says: the probability that the floor under the robot is slick.
     pub fn p_slippery(&self) -> Option<f32> {
+        self.p_slippery_at(0)
+    }
+
+    /// The same for robot `i`.
+    pub fn p_slippery_at(&self, i: usize) -> Option<f32> {
         match self {
-            Self::Sensed(d) => d.p_slippery(0),
+            Self::Sensed(d) => d.p_slippery(i),
+            Self::Mapped(d) => d.p_slippery(i),
             _ => None,
         }
     }
@@ -198,6 +251,8 @@ pub struct Run {
     actions: Vec<f32>,
     /// The trip's result, once it has ended.
     pub trip: Option<Trip>,
+    /// Trips of the other robots of a pair that have ended.
+    pub other_trips: Vec<Trip>,
     pub plan: Plan,
     /// A, C, D, F, or K for a fixed speed: what the dashboard says about the driver.
     pub tag: char,
@@ -215,7 +270,7 @@ impl Run {
         let st = stage(layout, plan);
         let mut cfg = TaskConfig {
             worlds: 1,
-            robots_per_world: 1,
+            robots_per_world: 1 + st.others.len(),
             smoothing: (PASSES, PASSES),
             ..TaskConfig::default()
         };
@@ -228,6 +283,17 @@ impl Run {
                 0.5,
             ),
             DriverKind::Constant(v) => (FilmDriver::Constant(*v), 0.5),
+            DriverKind::Mapped { file, caution, group } => {
+                let path = if file.is_absolute() { file.clone() } else { models.join(file) };
+                let model = Model::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                cfg.extra = Extra { window: model.window(), ..Extra::default() };
+                let Model::Mapped(m) = model else {
+                    return Err(format!("{}: not a mapped driver", path.display()));
+                };
+                let mut d = MappedDriver::new(m, 1);
+                d.config.groups = Groups::Size(*group);
+                (FilmDriver::Mapped(Box::new(d)), *caution)
+            }
             DriverKind::Policy { file, caution, known } => {
                 let path = if file.is_absolute() { file.clone() } else { models.join(file) };
                 let model = Model::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -249,6 +315,13 @@ impl Run {
             (FilmDriver::Rules(_), _) => 'A',
             (FilmDriver::Constant(_), _) => 'K',
             (FilmDriver::Sensed(_), _) => 'D',
+            (FilmDriver::Mapped(_), DriverKind::Mapped { group, .. }) => {
+                if *group >= 2 {
+                    'E'
+                } else {
+                    'O'
+                }
+            }
             (_, DriverKind::Policy { known: true, .. }) => 'F',
             _ => 'C',
         };
@@ -257,6 +330,7 @@ impl Run {
             driver,
             actions: vec![0.0; ACTIONS],
             trip: None,
+            other_trips: Vec::new(),
             plan,
             tag,
             p_slippery: None,
@@ -265,12 +339,43 @@ impl Run {
 
     /// One task step (0.1 s, five control steps): the driver acts, the world is stepped,
     /// `observer` sees the world after each control step.
-    pub fn step(&mut self, observer: impl FnMut(&fleet_sim::World, &SubInfo)) {
+    pub fn step(&mut self, observer: impl FnMut(&fleet_sim::World, &[SubInfo])) {
+        self.actions.resize(self.env.len() * ACTIONS, 0.0);
         self.driver.act(&self.env, &mut self.actions);
         self.p_slippery = self.driver.p_slippery();
         self.env.step_observed(&self.actions, observer);
-        if let Some(t) = self.env.trips().first() {
+        if let Some(t) = self.env.trips().iter().find(|t| t.robot == 0) {
             self.trip = Some(*t);
+        }
+        self.other_trips.extend(self.env.trips().iter().filter(|t| t.robot != 0).copied());
+    }
+}
+
+impl Run {
+    /// Robots sharing one map (the group size), if the driver has a map.
+    pub fn map_group_size(&self) -> Option<usize> {
+        match &self.driver {
+            FilmDriver::Mapped(d) => d.maps.as_ref().map(|m| m.worlds[0].group_size()),
+            _ => None,
+        }
+    }
+
+    /// What the map of the group of `robot` believes at a place of the hall now: the probability
+    /// that the floor is slippery and how much is known there (0 to 1). It is the driver's own
+    /// map, made from reports only; the floor is not consulted.
+    pub fn map_belief(&self, robot: usize, x: f32, y: f32) -> Option<(f32, f32)> {
+        let FilmDriver::Mapped(d) = &self.driver else { return None };
+        let w = &d.maps.as_ref()?.worlds[0];
+        Some(w.belief(w.group_of(robot), x, y, self.env.time() as f32))
+    }
+}
+
+impl Run {
+    /// Cells of the map in x and y, if the driver has one.
+    pub fn map_dims(&self) -> Option<(i32, i32)> {
+        match &self.driver {
+            FilmDriver::Mapped(d) => d.maps.as_ref().map(|m| m.worlds[0].dims()),
+            _ => None,
         }
     }
 }

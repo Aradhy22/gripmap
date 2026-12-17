@@ -563,6 +563,8 @@ fn a_stage_drives_exactly_like_the_task() {
                 passes: 2,
                 stops: slot.bots[0].stops.clone(),
                 seed: slot.seed,
+                hold: 0.0,
+                others: vec![],
             }
         };
         let mut staged = TaskEnv::stage(&stage, cfg);
@@ -612,6 +614,8 @@ fn a_stage_does_not_start_a_second_trip() {
         passes: 0,
         stops: vec![],
         seed: 5,
+        hold: 0.0,
+        others: vec![],
     };
     let mut env = TaskEnv::stage(&stage, TaskConfig::default());
     let mut ended = 0;
@@ -627,4 +631,48 @@ fn a_stage_does_not_start_a_second_trip() {
     assert_eq!(ended, 1, "one trip, no more");
     let r = env.world_of(0).0.robot(0);
     assert!(r.x > -3.0 && r.x < -1.5, "the robot stands at the goal, at x = {}", r.x);
+}
+
+/// A second robot of a stage stands still until its time, then drives its own route; the first
+/// robot is not changed by having company.
+#[test]
+fn a_second_robot_of_a_stage_waits_for_its_time() {
+    let make = |others: Vec<StageRobot>| Stage {
+        hall: Hall::empty((24.0, 16.0)),
+        floor: Floor::uniform(24.0, 16.0, Surface::Concrete),
+        spec: nominal_spec(&mut Rng::new(3)),
+        start: (-8.0, 0.0, 0.0),
+        route: vec![(-8.0, 0.0), (6.0, 0.0)],
+        passes: 0,
+        stops: vec![],
+        seed: 7,
+        hold: 0.0,
+        others,
+    };
+    let second = StageRobot {
+        spec: nominal_spec(&mut Rng::new(4)),
+        start: (-10.0, 2.0, 0.0),
+        route: vec![(-10.0, 2.0), (6.0, 2.0)],
+        passes: 0,
+        stops: vec![],
+        hold: 2.0,
+    };
+    let mut alone = TaskEnv::stage(&make(vec![]), TaskConfig::default());
+    let mut pair = TaskEnv::stage(&make(vec![second]), TaskConfig::default());
+    assert_eq!(pair.len(), 2);
+    for k in 0..40 {
+        let a = [0.5, 0.0, 0.5, 0.0];
+        alone.step(&a[..2]);
+        pair.step(&a);
+        let (w, _) = pair.world_of(0);
+        let (x0, y0) = (w.robot(0).x, w.robot(0).y);
+        let (x1, y1) = (w.robot(1).x, w.robot(1).y);
+        let wa = alone.world_of(0).0.robot(0);
+        assert_eq!((x0, y0), (wa.x, wa.y), "step {k}: company changed the first robot");
+        if k < 19 {
+            assert_eq!((x1, y1), (-10.0, 2.0), "step {k}: the second robot moved early");
+        }
+    }
+    let x1 = pair.world_of(0).0.robot(1).x;
+    assert!(x1 > -9.0, "the second robot has not set off after its time: x = {x1}");
 }

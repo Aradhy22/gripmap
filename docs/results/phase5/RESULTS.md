@@ -94,6 +94,9 @@ Note that tests do not vary which of the ten is broken.
   delay: 5 s of delay instead of 0.2 to 1 s changed the speed by only 0.001 m/s (incidents 1.18% against 1.06%).
 - E* and F do not reach 1% incidents inside the knob range; "equal 1%" for them is the end of the range.
 - First-metre failures did not fall (see above).
+- A calm pass can erase a warning. In the recorded run of film shot 12 one robot slides and marks the stretch as slippery; a second one then crosses it steadily, feels nothing,
+  and its reports turn most of the mark back to "dry" although the floor is still wet (grip 0.20). Seen in one run, not measured over many. It fits the weak result where only others
+  had crossed before, and is the first thing to try to improve: a report of "felt nothing" should count less when the robot did not brake or turn.
 
 ## Cost and checks
 Map update: about +11% of the training rollout time (4.39 s against 3.96 s per 327 680 robot steps, 16 threads), roughly 1.3 microseconds per robot step; memory about 0.2 GB for 256 halls.

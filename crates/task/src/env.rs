@@ -462,6 +462,8 @@ struct Bot {
     ps_hit: bool,
     /// Stage only: the trip is over, the robot is held at rest and not given a new trip.
     ended: bool,
+    /// Stage only: the robot stands at rest until this world time, s.
+    hold: f64,
     ret: f32,
     terms: [f32; 5],
     // Sensor readings of the last observation.
@@ -591,6 +593,7 @@ impl Slot {
                     ps_dist: 0.0,
                     ps_hit: false,
                     ended: false,
+                    hold: 0.0,
                     ret: 0.0,
                     terms: [0.0; 5],
                     v_odom: 0.0,
@@ -639,68 +642,73 @@ impl Slot {
     /// One robot on a fixed stage, see [`Stage`].
     fn from_stage(stage: &Stage, cfg: &TaskConfig) -> Self {
         let mut cfg = cfg.clone();
+        let n = 1 + stage.others.len();
         cfg.worlds = 1;
-        cfg.robots_per_world = 1;
+        cfg.robots_per_world = n;
         cfg.varied = true;
         cfg.mop_active = 0.0;
         let seed = stage.seed;
-        let mut world = World::from_parts(
-            stage.hall.clone(),
-            stage.floor.clone(),
-            vec![stage.spec.clone()],
-            Some(vec![stage.start]),
-            seed,
-        );
+        let mut specs = vec![stage.spec.clone()];
+        let mut poses = vec![stage.start];
+        specs.extend(stage.others.iter().map(|o| o.spec.clone()));
+        poses.extend(stage.others.iter().map(|o| o.start));
+        let mut world =
+            World::from_parts(stage.hall.clone(), stage.floor.clone(), specs, Some(poses), seed);
         world.robot_contacts = false;
-        let rs = variety::robot_seed(seed, 0) ^ 0x7461_736B;
-        let n = 1;
         let hall = world.hall().clone();
-        let bot = Bot {
-            rng: Rng::new(variety::mix(rs)),
-            noise: Rng::new(variety::mix(rs ^ 0x1)),
-            route: Route::default(),
-            raw: stage.route.clone(),
-            trip_id: 0,
-            length: 0.0,
-            at: 0,
-            s: 0.0,
-            prog_prev: 0.0,
-            lateral: 0.0,
-            heading_err: 0.0,
-            vcmd: 0.0,
-            yaw_i: 0.0,
-            action: [0.0; 2],
-            drawn: 0.5,
-            t0: 0.0,
-            t_rest: 0.0,
-            rest: 0,
-            max_err: 0.0,
-            crossed: false,
-            crossed_wet: false,
-            touched: false,
-            stops: Vec::new(),
-            stop_slick: Vec::new(),
-            ps_next: 0,
-            ps: 0,
-            ps_from: (0.0, 0.0),
-            ps_hold: 0,
-            ps_dist: 0.0,
-            ps_hit: false,
-            ended: false,
-            ret: 0.0,
-            terms: [0.0; 5],
-            v_odom: 0.0,
-            vy_odom: 0.0,
-            gyro: 0.0,
-            hist: vec![0.0; cfg.extra.window * WINDOW_FEATURES],
-            hist_head: 0,
-        };
+        let bots = (0..n)
+            .map(|i| {
+                let rs = variety::robot_seed(seed, i) ^ 0x7461_736B;
+                let route = if i == 0 { &stage.route } else { &stage.others[i - 1].route };
+                Bot {
+                    rng: Rng::new(variety::mix(rs)),
+                    noise: Rng::new(variety::mix(rs ^ 0x1)),
+                    route: Route::default(),
+                    raw: route.clone(),
+                    trip_id: 0,
+                    length: 0.0,
+                    at: 0,
+                    s: 0.0,
+                    prog_prev: 0.0,
+                    lateral: 0.0,
+                    heading_err: 0.0,
+                    vcmd: 0.0,
+                    yaw_i: 0.0,
+                    action: [0.0; 2],
+                    drawn: 0.5,
+                    t0: 0.0,
+                    t_rest: 0.0,
+                    rest: 0,
+                    max_err: 0.0,
+                    crossed: false,
+                    crossed_wet: false,
+                    touched: false,
+                    stops: Vec::new(),
+                    stop_slick: Vec::new(),
+                    ps_next: 0,
+                    ps: 0,
+                    ps_from: (0.0, 0.0),
+                    ps_hold: 0,
+                    ps_dist: 0.0,
+                    ps_hit: false,
+                    ended: false,
+                    hold: if i == 0 { stage.hold as f64 } else { stage.others[i - 1].hold as f64 },
+                    ret: 0.0,
+                    terms: [0.0; 5],
+                    v_odom: 0.0,
+                    vy_odom: 0.0,
+                    gyro: 0.0,
+                    hist: vec![0.0; cfg.extra.window * WINDOW_FEATURES],
+                    hist_head: 0,
+                }
+            })
+            .collect();
         let mut slot = Self {
             planner: Planner::new(&hall),
             mops: Mops::new(seed, world.floor().drying_time, 0.0, 0.0, cfg.mop_length),
             world,
             hall,
-            bots: vec![bot],
+            bots,
             cmds: vec![Command::default(); n],
             index: 0,
             seed,
@@ -723,16 +731,25 @@ impl Slot {
             done: vec![false; n],
             truncated: vec![false; n],
         };
-        slot.recondition(0);
-        let bot = &mut slot.bots[0];
-        let raw = std::mem::take(&mut bot.raw);
-        bot.route.build(&raw, stage.passes);
-        bot.raw = raw;
-        slot.start_trip(0, 0.0);
-        let bot = &mut slot.bots[0];
-        bot.stops = stage.stops.clone();
-        bot.stop_slick = vec![false; stage.stops.len()];
-        slot.observe(0, false);
+        for i in 0..n {
+            let (passes, stops) = if i == 0 {
+                (stage.passes, &stage.stops)
+            } else {
+                (stage.others[i - 1].passes, &stage.others[i - 1].stops)
+            };
+            slot.recondition(i);
+            let bot = &mut slot.bots[i];
+            let raw = std::mem::take(&mut bot.raw);
+            bot.route.build(&raw, passes);
+            bot.raw = raw;
+            slot.start_trip(i, 0.0);
+            let bot = &mut slot.bots[i];
+            bot.stops = stops.clone();
+            bot.stop_slick = vec![false; stops.len()];
+        }
+        for i in 0..n {
+            slot.observe(i, false);
+        }
         slot
     }
 
@@ -973,7 +990,7 @@ impl Slot {
                 let gyro = self.world.imu_reading(i).gyro_z;
                 let bot = &mut self.bots[i];
                 bot.gyro = gyro;
-                if bot.ended {
+                if bot.ended || self.world.time() < bot.hold {
                     self.cmds[i] = Command::default();
                     continue;
                 }
@@ -989,11 +1006,12 @@ impl Slot {
                 }
             }
             if let Some(f) = observer.as_deref_mut() {
-                let bot = &self.bots[0];
-                f(
-                    &self.world,
-                    &SubInfo {
-                        command: self.cmds[0],
+                let infos: Vec<SubInfo> = self
+                    .bots
+                    .iter()
+                    .zip(&self.cmds)
+                    .map(|(bot, cmd)| SubInfo {
+                        command: *cmd,
                         stop: bot.ps,
                         stop_from: bot.ps_from,
                         stop_distance: bot.ps_dist,
@@ -1003,8 +1021,9 @@ impl Slot {
                         lateral: bot.lateral,
                         touched: bot.touched,
                         ended: bot.ended,
-                    },
-                );
+                    })
+                    .collect();
+                f(&self.world, &infos);
             }
         }
         for i in 0..n {
@@ -1416,9 +1435,9 @@ fn observe(
 }
 
 /// Called after each control step of a stage with the world and what the step did.
-pub type Observer<'a> = dyn FnMut(&World, &SubInfo) + 'a;
+pub type Observer<'a> = dyn FnMut(&World, &[SubInfo]) + 'a;
 
-/// What happened in one control step of the single robot of a stage.
+/// What happened in one control step to one robot of a stage.
 #[derive(Clone, Copy, Debug)]
 pub struct SubInfo {
     /// The command given to the robot (after the shared law and the safety system).
@@ -1452,6 +1471,23 @@ pub struct Stage {
     /// Distances along the route, m, at which the safety system cuts in, ascending.
     pub stops: Vec<f32>,
     pub seed: u64,
+    /// Robot 0 stands at rest until this world time, s (0: starts at once).
+    pub hold: f32,
+    /// More robots in the same world (they share one map if the driver has one). Robot 0 is the
+    /// one above; these follow in order.
+    pub others: Vec<StageRobot>,
+}
+
+/// A further robot of a [`Stage`].
+#[derive(Clone)]
+pub struct StageRobot {
+    pub spec: RobotSpec,
+    pub start: (f32, f32, f32),
+    pub route: Vec<(f32, f32)>,
+    pub passes: usize,
+    pub stops: Vec<f32>,
+    /// It stands at rest until this world time, s.
+    pub hold: f32,
 }
 
 // --- the environment ----------------------------------------------------------------------
@@ -1483,7 +1519,7 @@ impl TaskEnv {
     /// is `stage.passes`. For filming and for looking at one trip.
     pub fn stage(stage: &Stage, config: TaskConfig) -> Self {
         let slot = Slot::from_stage(stage, &config);
-        let config = TaskConfig { worlds: 1, robots_per_world: 1, ..config };
+        let config = TaskConfig { worlds: 1, robots_per_world: 1 + stage.others.len(), ..config };
         Self::from_slots(
             config,
             vec![slot],
@@ -1708,11 +1744,11 @@ impl TaskEnv {
         &self.slots[w].mops.recent
     }
 
-    /// As [`TaskEnv::step`] for an environment of one robot (a [`Stage`]), calling `observer`
-    /// after each of the five control steps with the world and a [`SubInfo`].
-    pub fn step_observed(&mut self, actions: &[f32], mut observer: impl FnMut(&World, &SubInfo)) {
-        assert_eq!(self.len(), 1, "step_observed needs a single robot");
-        assert_eq!(actions.len(), ACTIONS, "two actions per robot");
+    /// As [`TaskEnv::step`] for an environment made by [`TaskEnv::stage`], calling `observer`
+    /// after each of the five control steps with the world and one [`SubInfo`] per robot.
+    pub fn step_observed(&mut self, actions: &[f32], mut observer: impl FnMut(&World, &[SubInfo])) {
+        assert_eq!(self.slots.len(), 1, "step_observed needs a stage");
+        assert_eq!(actions.len(), self.len() * ACTIONS, "two actions per robot");
         self.slots[0].step_with(actions, Some(&mut observer));
         self.gather();
     }

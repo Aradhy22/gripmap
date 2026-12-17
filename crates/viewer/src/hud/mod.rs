@@ -28,11 +28,13 @@ pub struct HudPlugin {
     pub interactive: bool,
     /// The film's dashboard: driver, gauge, stopping distance; no key hints.
     pub film: bool,
+    /// A wide driver name in the top bar (the film's dashboard and `--stage`).
+    pub wide_bar: bool,
 }
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(HudFilm(self.film))
+        app.insert_resource(HudFilm(self.film, self.wide_bar))
             .insert_resource(Snap { keys: self.keys, ..default() })
             .init_resource::<History>()
             .init_resource::<plots::MapCache>()
@@ -49,7 +51,7 @@ impl Plugin for HudPlugin {
 
 /// Whether the overlay is the film's.
 #[derive(Resource)]
-struct HudFilm(bool);
+struct HudFilm(bool, bool);
 
 fn spawn(
     mut commands: Commands,
@@ -59,7 +61,7 @@ fn spawn(
 ) {
     let fonts = Fonts::load(&assets);
     loading.0.extend(fonts.all());
-    cards::spawn_all(&mut commands, &fonts, film.0);
+    cards::spawn_all(&mut commands, &fonts, film.0, film.1);
     commands.insert_resource(fonts);
 }
 

@@ -62,6 +62,8 @@ pub struct FilmInfo {
     pub gauge: Gauge,
     /// Distance from where the safety system cut in, m, while a stop is active.
     pub stop: Option<f32>,
+    /// The shared map's belief 3 m ahead: probability of slippery floor and how much is known.
+    pub map_ahead: Option<(f32, f32)>,
 }
 
 #[derive(Resource, Default)]
@@ -170,7 +172,18 @@ pub fn refresh(
         let (driver, gauge) = match feed.run.tag {
             'A' => ("A  Rules, does not know the floor", Gauge::CannotTell),
             'C' => ("C  Learned, does not know the floor", Gauge::CannotTell),
-            'D' => ("D  Learned, feels the floor", Gauge::Chance(feed.p_slippery.unwrap_or(0.0))),
+            'D' => (
+                "D  Learned, feels the floor",
+                Gauge::Chance(feed.p_slips.get(sim.selected).copied().flatten().unwrap_or(0.0)),
+            ),
+            'E' | 'O' => (
+                if feed.run.tag == 'E' {
+                    "E  Learned, feels the floor, reads the shared map"
+                } else {
+                    "E-own  Learned, feels the floor, reads only its own map"
+                },
+                Gauge::Chance(feed.p_slips.get(sim.selected).copied().flatten().unwrap_or(0.0)),
+            ),
             'F' => {
                 let env = &feed.run.env;
                 let view = env.view(0);
@@ -182,11 +195,17 @@ pub fn refresh(
             }
             _ => ("Fixed speed, does not know the floor", Gauge::CannotTell),
         };
+        let ahead = feed.run.map_belief(
+            sim.selected,
+            robot.x + 3.0 * robot.yaw.cos(),
+            robot.y + 3.0 * robot.yaw.sin(),
+        );
         let stop = feed
-            .info
+            .infos
+            .get(sim.selected)
             .filter(|i| i.stop != 0)
             .map(|_| inputs.film_clock.as_ref().map_or(0.0, |c| c.stopping));
-        FilmInfo { driver: driver.into(), gauge, stop }
+        FilmInfo { driver: driver.into(), gauge, stop, map_ahead: ahead }
     });
     snap.fleet = sim.is_fleet();
     snap.name = if snap.fleet { sim.name(sim.selected) } else { "FR-1".into() };
@@ -206,7 +225,12 @@ pub fn refresh(
     snap.quality = inputs.quality.name();
     snap.tyre =
         format!("{}, {:.0} kg", tyre_name(robot.params.tyre.kind), robot.params.payload.mass);
-    snap.command = (sim.command.linear, sim.command.angular);
+    // On the film's stage the driver gives the commands, not the keys or the demo script.
+    let command = match &sim.film {
+        Some(feed) => feed.infos.get(sim.selected).map(|i| i.command).unwrap_or_default(),
+        None => sim.command,
+    };
+    snap.command = (command.linear, command.angular);
     snap.speed = vx;
     snap.sideways = vy;
     snap.yaw_rate = robot.yaw_rate;
@@ -312,6 +336,7 @@ pub enum Field {
     GapUnit,
     GaugeTitle,
     GaugeValue,
+    MapAhead,
     MapTitle,
     FleetSliding,
     FleetSlips,
@@ -384,6 +409,13 @@ impl Field {
                 .into(),
                 TEXT,
             ),
+            Field::MapAhead => match s.film.as_ref().and_then(|f| f.map_ahead) {
+                Some((p, known)) if known > 0.1 => {
+                    (format!("Map, 3 m ahead: {:.0}% slippery", 100.0 * p), DIM)
+                }
+                Some(_) => ("Map, 3 m ahead: nothing known".into(), DIM),
+                None => (String::new(), DIM),
+            },
             Field::GaugeValue => match s.film.as_ref().map(|f| f.gauge) {
                 Some(Gauge::Chance(p)) => {
                     (format!("{:3.0}%", 100.0 * p), if p > 0.5 { WARN } else { TEXT })
@@ -393,7 +425,9 @@ impl Field {
                 _ => ("cannot tell".into(), DIM),
             },
             Field::MapTitle => (
-                if s.fleet {
+                if s.film.as_ref().is_some_and(|f| f.map_ahead.is_some()) {
+                    "Hall, true grip, for comparison".into()
+                } else if s.fleet {
                     format!("Hall, grip for the tyres of {}", s.name)
                 } else {
                     "Hall, grip colours".into()
