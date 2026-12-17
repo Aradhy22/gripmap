@@ -39,7 +39,7 @@ pub enum DriverDef {
     F1,
     /// A fixed speed, m/s.
     Const(f32),
-    /// D (seed 1) trained for this many million steps (runs/film/policies).
+    /// D (seed 1) trained for this many million steps (models/stages).
     DAt(u32),
     /// E1 (driver with grip sensor and shared map) with robots in groups of 2, caution 0.396.
     EShared,
@@ -67,7 +67,7 @@ impl DriverDef {
                 DriverKind::Mapped { file: "E1.policy".into(), caution: 0.396, group: 1 }
             }
             DriverDef::DAt(m) => {
-                let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runs/film/policies");
+                let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/stages");
                 pol(&dir.join(format!("d1_{m}M.policy")).to_string_lossy(), 0.577, false)
             }
         }

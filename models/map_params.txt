@@ -1,0 +1,1 @@
+tau=60,sigma=0.25,gain=1.5,clip=5,prior=0.12,info0=3

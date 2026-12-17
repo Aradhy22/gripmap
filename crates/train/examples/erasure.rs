@@ -113,7 +113,7 @@ fn main() {
     for part in get("--variants", "").split(';').filter(|s| !s.is_empty()) {
         let (name, rest) = part.split_once(':').unwrap_or((part, ""));
         let (params, hind_path) =
-            rest.split_once('@').unwrap_or((rest, "runs/phase5/hind/hind.bin"));
+            rest.split_once('@').unwrap_or((rest, "models/hindsight_sensor.bin"));
         let (hind, base) = hinds
             .entry(hind_path.to_string())
             .or_insert_with(|| Hindsight::load(hind_path).unwrap())

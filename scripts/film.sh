@@ -5,11 +5,12 @@
 #   NOPANELS=1 / ONLYPANELS=1 scripts/film.sh   only the clean or only the panels versions
 #   scripts/film.sh --stills   also write the 640 px jpg stills of media/stills
 # Clips go to media/clips (not in git), stills to media/stills (in git).
-# Needs: cargo, ffmpeg, a GPU. Drivers: models/*.policy; shot 10 needs runs/film/policies (see runs/film/README.md).
+# Needs: cargo, ffmpeg, a GPU. Drivers: models/*.policy, shot 10 models/stages/*.policy.
 set -e
 cd "$(dirname "$0")/.."
 . ~/.cargo/env 2>/dev/null || true
 cargo build --release -p fleet-viewer
+mkdir -p runs/film
 BIN=target/release/fleet-viewer
 OUT=media/clips
 mkdir -p "$OUT" media/stills

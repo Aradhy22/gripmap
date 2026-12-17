@@ -135,8 +135,8 @@ fn main() {
     let mut settle = 200.0f32;
     let mut first_world = fleet_task::TEST_FIRST;
     let mut specs = vec![];
-    let mut hind_path = "runs/phase5/hind/hind.bin".to_string();
-    let mut map_text = std::fs::read_to_string("runs/phase5/map_params.txt").unwrap_or_default();
+    let mut hind_path = "models/hindsight_sensor.bin".to_string();
+    let mut map_text = std::fs::read_to_string("models/map_params.txt").unwrap_or_default();
     let a: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < a.len() {

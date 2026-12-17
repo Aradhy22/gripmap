@@ -72,9 +72,9 @@ fn main() {
             return Model::load(models[k]).unwrap().driver(threads);
         }
         match k {
-            0 | 6 => pol("runs/phase3/c1.policy", threads),
-            1 | 7 => pol("runs/phase3/c2.policy", threads),
-            2 => pol("runs/phase3/c3.policy", threads),
+            0 | 6 => pol("models/C1.policy", threads),
+            1 | 7 => pol("models/C2.policy", threads),
+            2 => pol("models/C3.policy", threads),
             3 => Box::new(BlindRules::new(Params { a_corner: 0.7, ..A_PARAMS })),
             4 => Box::new(BlindRules::new(Params { a_corner: 1.2, ..A_PARAMS })),
             _ => Box::new(BlindRules::new(Params { a_corner: 2.5, ..A_PARAMS })),
