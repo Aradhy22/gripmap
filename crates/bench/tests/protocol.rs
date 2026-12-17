@@ -126,3 +126,24 @@ fn a_driver_that_does_not_read_cannot_block_the_bench() {
     assert!(matches!(e, ExecError::Timeout { step: 0, .. }), "{e}");
     assert!(t0.elapsed() < Duration::from_secs(8));
 }
+
+/// The Python example of the documents really works: it starts, answers and goes slower with
+/// more caution.
+#[test]
+fn the_python_example_drives() {
+    let script = format!("{}/../../examples/bench/driver.py", env!("CARGO_MANIFEST_DIR"));
+    let mut s = ExecSession::open(&format!("python3 '{script}'"), t(30.0, 30.0)).unwrap();
+    assert_eq!(s.hello.name, "python_example");
+    s.start(2).unwrap();
+    // two robots on a straight route far from the goal: bold (caution 0) and careful (caution 1)
+    let mut obs = vec![0.0f32; 2 * 68];
+    for (i, c) in [(0, -1.0), (1, 1.0)] {
+        obs[i * 68 + 36] = 1.0;
+        obs[i * 68 + 37] = 1.0;
+        obs[i * 68 + 53] = c;
+    }
+    let mut act = vec![0.0f32; 4];
+    s.step(&obs, &[false, false], &mut act).unwrap();
+    assert!(act[0] > 0.9 && act[2] < 0.0 && act[2] > -1.0, "{act:?}");
+    s.finish();
+}
