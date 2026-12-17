@@ -1,6 +1,6 @@
 # Phase 4 working notes (git-ignored). Spec: docs/MEMORY.md. Started 2026-12-15.
 
-Setup in every shell: `. ~/.cargo/env; export CARGO_TARGET_DIR=/home/aradhy/fleet_rl/target/train`
+Setup in every shell: `. ~/.cargo/env; export CARGO_TARGET_DIR=$PWD/target/train`
 Binaries used for runs are copied to runs/phase4/bin/ so that rebuilding does not disturb a running job.
 
 ## Code changes (all with tests)

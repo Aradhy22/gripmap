@@ -79,7 +79,12 @@ Tyre values are estimates. Nothing has been validated on a physical robot.
 Robots collide with each other, racks and walls through a rubber-bumper model
 (`docs/FLEET.md`).
 
-## Assets
+## Licence
 
-Textures, models and lighting are from Poly Haven (CC0); fonts are under the SIL Open Font
-License. See `assets/CREDITS.md`.
+The code, documents and trained models are licensed under either the [MIT licence](LICENSE-MIT) or the
+[Apache License 2.0](LICENSE-APACHE), at your option. Contributions are taken under the same terms unless you say
+otherwise.
+
+Not ours: textures, models and lighting from Poly Haven and the person in the film clips by Quaternius (all CC0,
+downloaded by `scripts/fetch_assets.py`, not in this repository), and the fonts Inter and JetBrains Mono (SIL Open Font
+License 1.1). See `assets/CREDITS.md`.

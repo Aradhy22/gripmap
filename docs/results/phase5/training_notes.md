@@ -8,7 +8,7 @@ Map parameters chosen on training worlds: `tau=60,sigma=0.25,gain=1.5,clip=5,pri
 ```sh
 #!/bin/bash
 # Recordings for the hindsight sensor (step 1). Total about 2.2 GB.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 R=runs/phase5/bin/record_drives; D=runs/phase5/data
 $R $D/d_c65.bin --drivers d --caution 0.65 --split train --robots 800 --steps 3000 --seed 7001 --threads 12 2> $D/d_c65.log
 $R $D/d_drawn.bin --drivers d --caution drawn --split train --robots 500 --steps 3000 --seed 7002 --threads 12 2> $D/d_drawn.log
@@ -22,7 +22,7 @@ echo done > $D/record.done
 #!/bin/bash
 # usage: train_e.sh NAME SEED MODE(reports|oracle) [STEPS]
 # Trains driver E (reports) or E* (oracle) with random sharing groups of 1, 2, 5, 10 per hall.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 NAME=$1; SEED=$2; MODE=$3; STEPS=${4:-150000000}
 P=$(cat runs/phase5/map_params.txt)
 S=$(date +%s)
@@ -38,7 +38,7 @@ echo "$NAME $(( $(date +%s) - S )) s" >> runs/phase5/times.txt
 ```sh
 #!/bin/bash
 # Step 2 checkpoint: validation speed at 1% of E* (seed 1) against D1..D3.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 B=runs/phase5/bin
 $B/score_p5 --threads 14 --out runs/phase5/scores_val Estar1=runs/phase5/estar1.policy:val > runs/phase5/val_estar1.txt 2>&1
 for s in 1 2 3; do
@@ -51,7 +51,7 @@ echo done > runs/phase5/step2.done
 ```sh
 #!/bin/bash
 # Step 3: E seeds 1 to 3, then the tuning of A+ (same budget as A and F0 had: 90 sets, 2500 trips).
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 for s in 1 2 3; do runs/phase5/train_e.sh e$s $s reports; done
 runs/phase5/bin/tune_aplus runs/phase5/hind/hind.bin "$(cat runs/phase5/map_params.txt)" 90 2500 1 > runs/phase5/tune_aplus.txt 2>&1
 echo done > runs/phase5/step3.done
@@ -62,7 +62,7 @@ echo done > runs/phase5/step3.done
 #!/bin/bash
 # Step 4: scores on validation (curve, chosen setting) and test worlds (20 000 trips per run, per world numbers),
 # at the chosen setting and at equal 1% and 1.5% incidents. One file per driver in runs/phase5/scores/.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 B=runs/phase5/bin
 S="$B/score_p5 --threads 14 --val-trips 10000 --test-trips 20000 --equal 0.01,0.015 --out runs/phase5/scores"
 P=runs/phase5
@@ -87,7 +87,7 @@ echo done > $P/step4.done
 ```sh
 #!/bin/bash
 # First-metre table: D, E-own (groups of 1) and E (groups of 10) at their validation-chosen settings, test worlds.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 P=runs/phase5; B=$P/bin
 getc() { grep "setting c=" $P/scores/$1.tsv | sed 's/.*setting c=\([0-9.]*\).*/\1/'; }
 for s in 1 2 3; do
@@ -103,7 +103,7 @@ echo done > $P/firstmetre.done
 ```sh
 #!/bin/bash
 # Step 5: robustness of E (groups of 10) without retraining: the caution setting of the clean run is kept.
-cd /home/aradhy/fleet_rl
+cd "$(git rev-parse --show-toplevel)"
 B=runs/phase5/bin; P=runs/phase5
 for s in 1 2 3; do
   c=$(grep "setting c=" $P/scores/E${s}_g10.tsv | sed 's/.*setting c=\([0-9.]*\).*/\1/')
