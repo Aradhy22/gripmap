@@ -9,7 +9,7 @@ use crate::layout::Layout;
 use super::stage::{DriverKind, Plan, Run};
 use gripmap_sim::CONTROL_STEP;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Sample {
     /// Simulated time after this control step, s.
     pub t: f32,
@@ -302,17 +302,62 @@ impl Track {
     /// `sigma` in seconds (the same smoothing before and after, so a camera that uses it does
     /// not lag behind and does not shake).
     pub fn smooth(&self, t: f32, sigma: f32) -> (f32, f32) {
+        // The weights follow `t` continuously: rounding `t` to a control step would hold the
+        // camera still for one frame in six at 60 frames per second (control steps are 50 Hz).
         let (mut sx, mut sy, mut sw) = (0.0f32, 0.0f32, 0.0f32);
-        let n = (3.0 * sigma / CONTROL_STEP) as i32;
-        let centre = (t / CONTROL_STEP).round() as i32;
-        for k in -n..=n {
-            let i = (centre + k).clamp(0, self.samples.len() as i32 - 1) as usize;
-            let dt = k as f32 * CONTROL_STEP;
+        let n = (3.0 * sigma / CONTROL_STEP).ceil() as i32 + 1;
+        let base = (t / CONTROL_STEP).floor() as i32;
+        for k in base - n..=base + n {
+            let i = k.clamp(0, self.samples.len() as i32 - 1) as usize;
+            let dt = k as f32 * CONTROL_STEP - t;
             let w = (-0.5 * (dt / sigma).powi(2)).exp();
             sx += w * self.samples[i].x;
             sy += w * self.samples[i].y;
             sw += w;
         }
         (sx / sw, sy / sw)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A camera that follows the smoothed path moves at every frame of a 60 fps film, by the
+    /// same amount when the robot drives at constant speed (no frame where it stands still).
+    #[test]
+    fn the_smoothed_path_moves_at_every_frame() {
+        let samples: Vec<Sample> = (0..400)
+            .map(|k| {
+                let t = k as f32 * CONTROL_STEP;
+                Sample {
+                    t,
+                    x: 1.2 * t,
+                    v: 1.2,
+                    p_slippery: f32::NAN,
+                    map_p: f32::NAN,
+                    map_known: f32::NAN,
+                    ..Sample::default()
+                }
+            })
+            .collect();
+        let tr = Track {
+            samples,
+            others: Vec::new(),
+            trigger: None,
+            stop_from: (0.0, 0.0),
+            rest_t: None,
+            stop_distance: 0.0,
+            stop_failed: false,
+            fail_t: None,
+            trip: None,
+            other_trips: Vec::new(),
+            ended_at: None,
+        };
+        let xs: Vec<f32> = (60..360).map(|f| tr.smooth(f as f32 / 60.0, 0.3).0).collect();
+        for w in xs.windows(2) {
+            let step = w[1] - w[0];
+            assert!((step - 1.2 / 60.0).abs() < 1e-3, "step {step}, expected {}", 1.2 / 60.0);
+        }
     }
 }
