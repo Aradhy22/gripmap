@@ -119,9 +119,7 @@ Robots collide with each other, racks and walls through a rubber-bumper model
 
 ## Licence
 
-The code, documents and trained models are licensed under either the [MIT licence](LICENSE-MIT) or the
-[Apache License 2.0](LICENSE-APACHE), at your option. Contributions are taken under the same terms unless you say
-otherwise.
+The code, documents and trained models are licensed under the [MIT licence](LICENSE).
 
 Not ours: textures, models and lighting from Poly Haven and the person in the film clips by Quaternius (all CC0,
 downloaded by `scripts/fetch_assets.py`, not in this repository), and the fonts Inter and JetBrains Mono (SIL Open Font

@@ -69,7 +69,7 @@ Crate `crates/bench`, program `gripmap-bench`, for someone who has only cloned t
   values, task chosen where floor knowledge matters).
 - **Name: `gripmap`** (owner's choice, 2026-12-17). Title, crates (`gripmap-sim`, `-task`, `-train`, `-viewer`, `-bench`), programs and documents are renamed after 6a and 6b
   are finished, in one commit of its own. The format tag `fleet_rl_policy` inside the policy files stays, so that published models keep loading; results do not change.
-- Licence of the code: MIT or Apache-2.0 (owner's choice), licences of everything that is not ours (`assets`, fonts, models), checked one by one.
+- Licence of the code: MIT (owner's choice), licences of everything that is not ours (`assets`, fonts, models), checked one by one.
 - A continuous-integration file: format, clippy, tests.
 - A fresh clone in an empty directory builds, passes its tests and runs `gripmap-bench table --quick`, on this machine, using only what the README says.
 - No personal data, absolute home paths, private files or large files in the repository or its history.
